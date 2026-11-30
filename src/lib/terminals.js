@@ -186,6 +186,9 @@ export function openTerminal(path, { command = null, input = null, kind = "shell
     // rest of the system. Option scrolls faster still, as everywhere.
     scrollSensitivity: isMac ? 3 : 1,
     allowProposedApi: true,
+    // Option with a letter is Meta, for shells' Meta-b and Meta-f and programs' Option
+    // shortcuts. With other keys, it types what it does everywhere on a Mac (see
+    // optionCharacter).
     macOptionIsMeta: true,
     // Where a program takes the mouse, as Claude Code does, dragging goes to it rather
     // than selecting. Shift+drag selects anyway on Linux, as xterm always has, and
@@ -466,8 +469,25 @@ export async function paste(tab) {
   if (text) tab.session.term.paste(text);
 }
 
-// Keys the terminal handles as terminals on the desktop do. False keeps the key from the
-// program in the terminal.
+/**
+ * What Option, held with the key of a keydown `event`, types on a Mac: the character
+ * macOS made of it, as an em dash for Option+Shift+-, or `[` for Option+5 on a German
+ * keyboard. Or null, where Option is Meta: with Ctrl or Cmd; with a letter, which shells
+ * and programs take Meta shortcuts on, unless the keyboard makes an ASCII symbol of it,
+ * as `@` of Option+L on a German one; and with Space, whose
+ * non-breaking space, typed by mistake after a pipe, makes "command not found". A dead
+ * key, as Option+` starting an accent, is "Dead", and a key named, as "Enter", is no one
+ * character: both are left to xterm.
+ */
+export function optionCharacter(event) {
+  if (!event.altKey || event.ctrlKey || event.metaKey || event.code === "Space") return null;
+  const key = event.key ?? "";
+  if ([...key].length !== 1) return null;
+  // ASCII's punctuation and symbols: what a letter key makes that's no Meta shortcut.
+  if (/^Key[A-Z]$/.test(event.code) && !/^[!-/:-@[-`{-~]$/.test(key)) return null;
+  return key;
+}
+
 // What Option (back and forward a word: Meta-b, Meta-f) and Cmd (start and end of the
 // line: Ctrl+A, Ctrl+E; delete to its start: Ctrl+U) with these keys type on a Mac, to
 // a program other than the shell (see moveAtPrompt for the shell).
@@ -537,6 +557,8 @@ function moveAtPrompt(tab, by, back) {
   type(tab, (app ? (back ? "\x1bOD" : "\x1bOC") : back ? "\x1b[D" : "\x1b[C").repeat(count));
 }
 
+// Keys the terminal handles as terminals on the desktop do. False keeps the key from the
+// program in the terminal.
 function onKey(tab, event) {
   if (event.type !== "keydown") return true;
   // Typing in it is looking at it.
@@ -582,6 +604,14 @@ function onKey(tab, event) {
       }
       return false;
     }
+  }
+  // Option with punctuation, a number or a symbol types its character, which xterm,
+  // taking Option for Meta, would send as Esc and the key without Option.
+  const optionTyped = isMac ? optionCharacter(event) : null;
+  if (optionTyped) {
+    event.preventDefault();
+    type(tab, optionTyped);
+    return false;
   }
   // Ctrl+' (Cmd+') shows and hides the panel, in Workspace.vue, and isn't typed.
   if ((isMac ? event.metaKey : event.ctrlKey) && !event.shiftKey && !event.altKey && event.code === "Quote") return false;

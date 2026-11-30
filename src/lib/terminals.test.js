@@ -20,7 +20,7 @@ vi.mock("@tauri-apps/plugin-notification", () => ({
   sendNotification: vi.fn(),
 }));
 
-const { busyIn, closeTerminalsOf, missingAgent, removeTab, repositoryStates, sendToAgent, startAgentOn, startTab, tabsFor, terminals, typePaths } = await import("./terminals.js");
+const { busyIn, closeTerminalsOf, missingAgent, optionCharacter, removeTab, repositoryStates, sendToAgent, startAgentOn, startTab, tabsFor, terminals, typePaths } = await import("./terminals.js");
 const { nextTick } = await import("vue");
 
 beforeEach(() => vi.mocked(invoke).mockReset());
@@ -151,4 +151,44 @@ test("an agent no longer wanted, as its tab's closed while it was looked for, is
   vi.mocked(invoke).mockImplementation(async (command) => (command === "program_available" ? true : null));
   expect(await startAgentOn("/unwanted", "Fix it", { wanted: () => false })).toBeNull();
   expect(tabsFor("/unwanted").tabs).toEqual([]);
+});
+
+describe("optionCharacter", () => {
+  const press = (code, key, held = {}) => optionCharacter({ code, key, altKey: true, ctrlKey: false, metaKey: false, ...held });
+
+  test("Option with punctuation, a number or a symbol types what macOS makes of it", () => {
+    expect(press("Minus", "—", { shiftKey: true })).toBe("—");
+    expect(press("Minus", "–")).toBe("–");
+    expect(press("Semicolon", "…")).toBe("…");
+    expect(press("BracketLeft", "“")).toBe("“");
+    expect(press("Digit8", "•")).toBe("•");
+  });
+
+  test("on another keyboard, Option with a letter or not types the symbol it makes there, as on a German one", () => {
+    expect(press("Digit5", "[")).toBe("[");
+    expect(press("Digit7", "|")).toBe("|");
+    expect(press("KeyL", "@")).toBe("@");
+    expect(press("KeyN", "~")).toBe("~");
+  });
+
+  test("Option with a letter stays Meta, for shells' and programs' shortcuts", () => {
+    expect(press("KeyB", "∫")).toBeNull();
+    expect(press("KeyF", "ƒ")).toBeNull();
+    // A layout that makes the letter itself, or another, is no symbol.
+    expect(press("KeyB", "b")).toBeNull();
+    expect(press("KeyO", "ö")).toBeNull();
+  });
+
+  test("Option+Space isn't a non-breaking space, which a shell takes for part of a command's name", () => {
+    expect(press("Space", "\u00a0")).toBeNull();
+  });
+
+  test("a dead key, a key with a name, plain typing, or Ctrl or Cmd held too, are left to xterm", () => {
+    expect(press("Backquote", "Dead")).toBeNull();
+    expect(press("Backspace", "Backspace")).toBeNull();
+    expect(press("Enter", "Enter")).toBeNull();
+    expect(press("Minus", "-", { altKey: false })).toBeNull();
+    expect(press("Minus", "—", { metaKey: true })).toBeNull();
+    expect(press("Minus", "—", { ctrlKey: true })).toBeNull();
+  });
 });
