@@ -13,39 +13,24 @@ const terminals = () => import("./terminals.js");
  * another, as for a notice from a terminal of a repository that isn't showing; `window`
  * is this one (getCurrentWebviewWindow), which notices come to: only while `active()`,
  * the workspace calling it is showing, are they shown here. The panel component goes in
- * `panel`, by its ref. With `openFirst`, the panel opens, as its button or Ctrl+' would
- * open it, the first time the workspace shows a repository.
+ * `panel`, by its ref. With `openFirst`, the panel opens, as Ctrl+' or its row of tabs
+ * would open it, the first time the workspace shows a repository.
  */
 export function useTerminalPanel({ overview, loadRepository, window, active = () => true, openFirst = false }) {
-  // Showing, and loaded: it loads the first time it's opened, and stays, hidden.
+  // Showing in full, or as its row of tabs only.
   const open = ref(false);
-  const loaded = ref(false);
-  // Whether a terminal tab has finished or needs you since you last looked, so the
-  // hidden panel's button can say so.
-  const unseen = ref(false);
   const panel = ref(null);
 
   // Coming to show, as its window tab's clicked, the keys go to its terminal, where the
   // panel's open: to the agent or shell left there, to go on with.
   watch(active, (now) => now && open.value && panel.value?.focus());
 
-  function reveal() {
-    open.value = true;
-    loaded.value = true;
-  }
-
-  function toggle() {
-    if (!overview.value) return;
-    if (open.value) open.value = false;
-    else show();
-  }
-
   // Shows the panel, starting a terminal if the repository has none, or with `newTab`,
   // whatever it has, in `folder` inside the repository if given. The first, unless it's
   // for a folder, is the agent, as Settings has it by default, where it's installed.
   async function show({ newTab = false, folder = "" } = {}) {
     if (!overview.value) return;
-    reveal();
+    open.value = true;
     const path = overview.value.path;
     const { agentCommand, missingAgent, openTerminal, tabsFor } = await terminals();
     if (gone) return;
@@ -67,7 +52,7 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   async function showTab({ path, key }) {
     if (overview.value?.path !== path) await loadRepository(path);
     if (overview.value?.path !== path) return;
-    reveal();
+    open.value = true;
     const { tabsFor } = await terminals();
     const group = tabsFor(path);
     if (group.tabs.some((tab) => tab.key === key)) group.active = key;
@@ -84,7 +69,7 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
     const { agentCommand, missingAgent, offerInstall } = await terminals();
     const agent = await missingAgent(agentCommand(path));
     if (!agent) return true;
-    if (await offerInstall(path, agent, { then: "start the task again" })) reveal();
+    if (await offerInstall(path, agent, { then: "start the task again" })) open.value = true;
     return false;
   }
 
@@ -93,8 +78,8 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   onBeforeUnmount(() => (gone = true));
   const wanted = () => !gone;
 
-  // Open from the start, so the agent's there to find, without knowing to press its
-  // button. Only once it's showing, as a tab restored behind another isn't, so each starts
+  // Open from the start, so the agent's there to find, without knowing how to open it.
+  // Only once it's showing, as a tab restored behind another isn't, so each starts
   // its agent as it's looked at; and only the first time, so a panel hidden stays hidden.
   let openedFirst = !openFirst;
   watch(
@@ -113,13 +98,13 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   async function startTask(task) {
     const path = overview.value?.path;
     if (!path) return;
-    reveal();
+    open.value = true;
     const { offerInstall, startAgentOn } = await terminals();
     const how = await startAgentOn(path, task, { wanted });
     if (gone) return;
     if (how === "pasted") tell("Send the Task", "The task is in the agent's prompt. Check it, then press Enter to send it.");
     else if (how?.missing) {
-      if (await offerInstall(path, how.missing, { then: `give it the task again: “${task}”` })) reveal();
+      if (await offerInstall(path, how.missing, { then: `give it the task again: “${task}”` })) open.value = true;
     } else if (!how) tell("Couldn't Reach the Agent", `The agent didn't start, so it hasn't the task. Check the agent tab for why. The task was:\n\n${task}`);
   }
 
@@ -128,7 +113,7 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   async function pasteToAgent(text) {
     const path = overview.value?.path;
     if (!path) return false;
-    reveal();
+    open.value = true;
     const { sendToAgent } = await terminals();
     const tab = await sendToAgent(path, text, { wanted });
     if (gone) return false;
@@ -168,5 +153,5 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
 
   onBeforeUnmount(() => unlistenNotice.then((unlisten) => unlisten()));
 
-  return { open, loaded, unseen, panel, toggle, show, showTab, agentReady, startTask, pasteToAgent, notices, dismissNotice, openNotice };
+  return { open, panel, show, showTab, agentReady, startTask, pasteToAgent, notices, dismissNotice, openNotice };
 }

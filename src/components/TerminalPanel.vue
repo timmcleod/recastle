@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, Ellipsis, Plug, Plus, SquareTerminal, X } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, Ellipsis, Plug, Plus, SquareTerminal, X } from "lucide-vue-next";
 import { askConfirm, openForm, openMenu } from "../lib/overlays.js";
 import { isMac, NEW_TERMINAL_KEYS, shortcut } from "../lib/platform.js";
 import { dragEdge } from "../lib/resize.js";
@@ -37,14 +37,18 @@ import { useTabRowDrag } from "../lib/tabRowDrag.js";
 
 // The panel below the history and details: the repository's terminals, in tabs. An
 // agent tab runs the command set for the repository: Claude Code unless it says
-// another, such as Codex or Gemini, and is called after it.
+// another, such as Codex or Gemini, and is called after it. Hidden, it's its row of
+// tabs only, where what each tab's agent is doing still shows, and clicking it, or a
+// tab, shows it ("show"), as Ctrl+' does.
 const props = defineProps({
   path: { type: String, required: true },
   name: { type: String, required: true },
+  // Showing in full, rather than as its row of tabs.
+  open: { type: Boolean, required: true },
   // Its height in pixels, which dragging its top edge changes.
   height: { type: Number, required: true },
 });
-const emit = defineEmits(["update:height", "resized", "hide", "unseen"]);
+const emit = defineEmits(["update:height", "resized", "hide", "show"]);
 
 const group = computed(() => tabsFor(props.path));
 const active = computed(() => group.value.tabs.find((tab) => tab.key === group.value.active) ?? null);
@@ -52,9 +56,11 @@ const body = ref(null);
 const tabList = ref(null);
 
 // The shown tab's terminal is the only one on the page; the others wait, still running.
+// With the panel hidden, it waits too: fitted to no room, its program would be told the
+// terminal had no rows.
 async function show() {
   await nextTick();
-  if (!body.value) return;
+  if (!body.value || !props.open) return;
   const tab = active.value;
   if (!tab) {
     body.value.replaceChildren();
@@ -67,6 +73,7 @@ async function show() {
   markSeen();
 }
 watch(active, show);
+watch(() => props.open, show);
 onMounted(show);
 
 // What a tab's tooltip says after its name: that what Claude Code's doing can't be
@@ -85,13 +92,6 @@ function statusText(status) {
   }
   return { working: "Working", done: "Finished", error: "Stopped with an error" }[status.state] ?? "";
 }
-
-// Whether a tab here has finished or needs you, unseen, for the button that shows the panel.
-watch(
-  () => group.value.tabs.some((tab) => tab.unseen),
-  (unseen) => emit("unseen", unseen),
-  { immediate: true },
-);
 
 // Fits the terminal to the panel as it's resized, once a frame at most.
 let frame = 0;
@@ -284,11 +284,24 @@ async function closeTab(tab) {
   removeTab(props.path, tab);
 }
 
-// Closing the last tab, or its shell exiting, hides the panel.
+// A tab opened, as from the row of tabs while hidden, shows the panel. Closing the last
+// tab, or its shell exiting, hides it. Another repository shown, with more tabs or none,
+// does neither.
 watch(
-  () => group.value.tabs.length,
-  (count, before) => count === 0 && before > 0 && emit("hide"),
+  [() => props.path, () => group.value.tabs.length],
+  ([path, count], [pathBefore, before]) => {
+    if (path !== pathBefore) return;
+    if (count > before) emit("show");
+    else if (count === 0 && before > 0) emit("hide");
+  },
 );
+
+// Hidden, the row of tabs shows the panel when clicked anywhere but its buttons, which
+// do what they say; a tab, shown.
+function onRowClick(event) {
+  if (props.open || event.target.closest("button")) return;
+  emit("show");
+}
 
 function tabMenu(event, tab) {
   openMenu(event, [
@@ -331,9 +344,9 @@ function startResize(event) {
 </script>
 
 <template>
-  <section class="terminal-panel" :style="{ height: `${height}px` }">
-    <div class="resize-edge" @pointerdown="startResize" />
-    <header ref="tabRow" class="pane-tabs terminal-tabs">
+  <section class="terminal-panel" :class="{ hidden: !open }" :style="open ? { height: `${height}px` } : null">
+    <div v-if="open" class="resize-edge" @pointerdown="startResize" />
+    <header ref="tabRow" class="pane-tabs terminal-tabs" @click="onRowClick">
       <div ref="tabList" class="pane-tab-list tab-row" :class="{ sorting: dragging != null }">
         <div
           v-for="tab in group.tabs"
@@ -362,9 +375,11 @@ function startResize(event) {
         <AgentIcon :name="agent" /> {{ agent }}
       </button>
       <button class="icon-button small" title="More" @click="moreMenu"><Ellipsis :size="15" /></button>
-      <button class="icon-button small" :title="`Hide (${shortcut('Ctrl+\'')})`" @click="emit('hide')"><ChevronDown :size="15" /></button>
+      <button v-if="open" class="icon-button small" :title="`Hide (${shortcut('Ctrl+\'')})`" @click="emit('hide')"><ChevronDown :size="15" /></button>
+      <button v-else class="icon-button small" :title="`Show Terminal (${shortcut('Ctrl+\'')})`" @click="emit('show')"><ChevronUp :size="15" /></button>
     </header>
     <div
+      v-show="open"
       ref="body"
       class="terminal-body"
       :class="{ 'file-over': fileOver }"
@@ -374,7 +389,7 @@ function startResize(event) {
       @dragleave="onFileDragLeave"
       @drop="onFileDrop"
     />
-    <div v-if="!group.tabs.length" class="terminal-empty">
+    <div v-if="open && !group.tabs.length" class="terminal-empty">
       <button class="secondary-button" @click="newTerminal"><SquareTerminal :size="14" /> New Terminal</button>
       <button class="secondary-button" @click="newAgent()"><AgentIcon :name="agent" :size="14" /> {{ agent }}</button>
     </div>
@@ -390,6 +405,11 @@ function startResize(event) {
   border-top: 1px solid var(--border);
   border-left: 1px solid var(--border);
   background: var(--sunken-bg);
+}
+
+/* Hidden, as its row of tabs, which shows it when clicked. */
+.terminal-panel.hidden .terminal-tabs {
+  cursor: pointer;
 }
 
 .resize-edge {

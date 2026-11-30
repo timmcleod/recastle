@@ -194,6 +194,47 @@ test("the window starts, opening the repository it had, without an error", async
   expect(root.textContent).toContain("v1.0.0");
 });
 
+test("the terminal panel opens with the repository, and hidden, its row of tabs stays, to show it from", async () => {
+  await start();
+  const panel = () => document.querySelector(".terminal-panel");
+  const tabs = () => [...document.querySelectorAll(".terminal-tabs .pane-tab")];
+  await until(() => panel() && !panel().classList.contains("hidden") && tabs().length === 1);
+
+  document.querySelector(".terminal-tabs [title^='Hide']").click();
+  await until(() => panel().classList.contains("hidden"));
+  expect(tabs()).toHaveLength(1);
+  expect(panel().querySelector(".terminal-body").style.display).toBe("none");
+
+  // Its tab, clicked, shows it.
+  tabs()[0].click();
+  await until(() => !panel().classList.contains("hidden"));
+  expect(panel().querySelector(".terminal-body").style.display).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("switching repository in a tab neither hides the terminal panel nor shows it, whatever terminals each has", async () => {
+  await start();
+  const panel = () => showing().querySelector(".terminal-panel");
+  const hidden = () => panel().classList.contains("hidden");
+  const tabs = () => showing().querySelectorAll(".terminal-tabs .pane-tab").length;
+  await until(() => panel() && !hidden() && tabs() === 1);
+
+  // To one with no terminals: still open, offering to start one.
+  await switchTo("other");
+  await settle();
+  expect(tabs()).toBe(0);
+  expect(hidden()).toBe(false);
+
+  // Hidden, then back to the one with a terminal: still hidden, its tab in the row.
+  showing().querySelector(".terminal-tabs [title^='Hide']").click();
+  await until(hidden);
+  await switchTo("recastle");
+  await settle();
+  expect(tabs()).toBe(1);
+  expect(hidden()).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("the window hangs up the terminals its page had before a reload, once", async () => {
   await start();
   expect(calls("terminal_close_all")).toHaveLength(1);

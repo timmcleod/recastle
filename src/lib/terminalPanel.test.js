@@ -68,9 +68,9 @@ afterEach(() => mounted?.unmount());
 
 describe("showing the panel", () => {
   test("starts the agent in a repository with no terminals", async () => {
-    const { show, open, loaded } = panelFor();
+    const { show, open } = panelFor();
     await show();
-    expect(open.value && loaded.value).toBe(true);
+    expect(open.value).toBe(true);
     expect(opened()).toEqual([["/repo", { command: "claude", kind: "agent" }]]);
   });
 
@@ -109,19 +109,10 @@ describe("showing the panel", () => {
   });
 
   test("does nothing without a repository", async () => {
-    const { show, toggle, open } = panelFor(null);
+    const { show, open } = panelFor(null);
     await show();
-    toggle();
     expect(open.value).toBe(false);
     expect(opened()).toEqual([]);
-  });
-
-  test("toggles", async () => {
-    const { toggle, open } = panelFor();
-    toggle();
-    expect(open.value).toBe(true);
-    toggle();
-    expect(open.value).toBe(false);
   });
 });
 

@@ -19,7 +19,6 @@ import {
   GitCommitVertical,
   GitMerge,
   Search,
-  SquareTerminal,
   X,
 } from "lucide-vue-next";
 import CommitDetails from "./CommitDetails.vue";
@@ -1100,17 +1099,14 @@ async function onFileRenamed({ from, to }) {
 
 // --- Terminal panel ----------------------------------------------------------------
 
-// The terminal panel below the history and details, loaded the first time it's opened,
+// The terminal panel below the history and details, open or as its row of tabs only,
 // and the notices that a terminal's program finished or needs you: see terminalPanel.js.
 // It opens with the first repository shown, but for a task, whose agent opens it (see
 // start), as a second agent would start beside it.
 const TerminalPanel = defineAsyncComponent(() => import("./TerminalPanel.vue"));
 const {
   open: terminalOpen,
-  loaded: terminalLoaded,
-  unseen: terminalUnseen,
   panel: terminalPanel,
-  toggle: toggleTerminal,
   show: showTerminal,
   pasteToAgent,
   agentReady,
@@ -1790,15 +1786,6 @@ const breadcrumb = computed(() => {
             <ArchiveRestore :size="18" :stroke-width="1.5" />
           </button>
         </div>
-        <button
-          class="icon-button terminal-toggle"
-          :class="{ active: terminalOpen }"
-          :title="`${terminalOpen ? 'Hide Terminal' : 'Terminal'} (${shortcut('Ctrl+\'')})`"
-          @click="toggleTerminal"
-        >
-          <SquareTerminal :size="18" :stroke-width="1.5" />
-          <span v-if="terminalUnseen && !terminalOpen" class="toggle-mark" />
-        </button>
         <label v-if="isStashes" class="toolbar-search stash-search">
           <Search :size="15" :stroke-width="1.5" />
           <input ref="viewSearch" v-model="stashQuery" placeholder=" " aria-label="Search for a stash's message" spellcheck="false" @keydown.esc="stashQuery = ''" />
@@ -1992,22 +1979,20 @@ const breadcrumb = computed(() => {
       />
     </section>
 
+    <!-- Hidden, the panel's row of tabs stays, to see its agents by and open it from. -->
     <TerminalPanel
-      v-if="terminalLoaded"
-      v-show="terminalOpen"
       ref="terminalPanel"
+      :open="terminalOpen"
       :height="shownPanes.terminal"
       @update:height="(height) => (panes.terminal = height)"
       :path="overview.path"
       :name="overview.name"
       @resized="savePanes"
       @hide="terminalOpen = false"
-      @unseen="terminalUnseen = $event"
+      @show="showTerminal()"
     />
     <!-- The sidebar's edge, beside the terminal panel too, as beside the panes above. -->
     <div
-      v-if="terminalLoaded"
-      v-show="terminalOpen"
       class="splitter terminal-splitter"
       @pointerdown="startResize($event, 'sidebar', 200, 480)"
     />
@@ -2371,20 +2356,5 @@ const breadcrumb = computed(() => {
 :root[data-title-bar="overlay"]:not([data-tabs="many"]) .standalone-page {
   box-sizing: border-box;
   padding-top: 36px;
-}
-
-/* The terminal button's mark: a tab in the hidden panel has finished or needs you. */
-.terminal-toggle {
-  position: relative;
-}
-
-.toggle-mark {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent-fill);
 }
 </style>
