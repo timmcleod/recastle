@@ -1102,6 +1102,8 @@ async function onFileRenamed({ from, to }) {
 
 // The terminal panel below the history and details, loaded the first time it's opened,
 // and the notices that a terminal's program finished or needs you: see terminalPanel.js.
+// It opens with the first repository shown, but for a task, whose agent opens it (see
+// start), as a second agent would start beside it.
 const TerminalPanel = defineAsyncComponent(() => import("./TerminalPanel.vue"));
 const {
   open: terminalOpen,
@@ -1117,7 +1119,7 @@ const {
   dismissNotice,
   openNotice,
   showTab: showTerminalTab,
-} = useTerminalPanel({ overview, loadRepository: (path) => loadRepository(path), window: thisWindow, active });
+} = useTerminalPanel({ overview, loadRepository: (path) => loadRepository(path), window: thisWindow, active, openFirst: !props.task });
 
 // The window shows a terminal tab of this one's repository, as for its notice clicked
 // (see App.vue).

@@ -162,6 +162,10 @@ afterEach(async () => {
   // A question a test left unanswered would otherwise keep the next test's waiting.
   const { closeConfirm, confirmDialog } = await import("./lib/overlays.js");
   while (confirmDialog.value) closeConfirm(false);
+  // Opening a repository opens its terminal panel, starting a terminal, which would
+  // otherwise be there for the next test.
+  const { closeTerminalsOf, terminals } = await import("./lib/terminals.js");
+  for (const path of Object.keys(terminals)) closeTerminalsOf(path);
 });
 
 // Starts the window as main.js does, and waits for it to show the repository it opens.

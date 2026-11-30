@@ -13,9 +13,10 @@ const terminals = () => import("./terminals.js");
  * another, as for a notice from a terminal of a repository that isn't showing; `window`
  * is this one (getCurrentWebviewWindow), which notices come to: only while `active()`,
  * the workspace calling it is showing, are they shown here. The panel component goes in
- * `panel`, by its ref.
+ * `panel`, by its ref. With `openFirst`, the panel opens, as its button or Ctrl+' would
+ * open it, the first time the workspace shows a repository.
  */
-export function useTerminalPanel({ overview, loadRepository, window, active = () => true }) {
+export function useTerminalPanel({ overview, loadRepository, window, active = () => true, openFirst = false }) {
   // Showing, and loaded: it loads the first time it's opened, and stays, hidden.
   const open = ref(false);
   const loaded = ref(false);
@@ -91,6 +92,20 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   let gone = false;
   onBeforeUnmount(() => (gone = true));
   const wanted = () => !gone;
+
+  // Open from the start, so the agent's there to find, without knowing to press its
+  // button. Only once it's showing, as a tab restored behind another isn't, so each starts
+  // its agent as it's looked at; and only the first time, so a panel hidden stays hidden.
+  let openedFirst = !openFirst;
+  watch(
+    [() => overview.value?.path, active],
+    ([path, showing]) => {
+      if (openedFirst || !path || !showing) return;
+      openedFirst = true;
+      if (!open.value) show();
+    },
+    { immediate: true },
+  );
 
   // Starts the repository's agent on `task`, showing the panel, as for a tab opened by
   // New Agent Task. Where it can only be put in the agent's prompt, that's said; where the

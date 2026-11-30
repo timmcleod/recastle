@@ -43,11 +43,11 @@ function fakeWindow(label = "main") {
 
 let mounted;
 // The panel, with the repository at `path` open, and a component standing in for it.
-function panelFor(path = "/repo", { active } = {}) {
+function panelFor(path = "/repo", { active, openFirst } = {}) {
   const overview = ref(path ? { path } : null);
   const window = fakeWindow();
   const loadRepository = vi.fn(async (to) => (overview.value = { path: to }));
-  mounted = mountComposable(() => useTerminalPanel({ overview, loadRepository, window, active }));
+  mounted = mountComposable(() => useTerminalPanel({ overview, loadRepository, window, active, openFirst }));
   const panel = mounted.result;
   panel.panel.value = { focus: vi.fn() };
   return { ...panel, overview, window, loadRepository };
@@ -188,6 +188,47 @@ test("coming to show, its terminal takes the keys, where the panel's open", asyn
   await settle();
   expect(panel.value.focus).toHaveBeenCalledTimes(1);
   expect(open.value).toBe(false);
+});
+
+describe("opening first", () => {
+  test("opens with the agent the first time the workspace shows a repository, and only then", async () => {
+    const showing = ref(false);
+    const { open, overview } = panelFor(null, { active: () => showing.value, openFirst: true });
+    await settle();
+    // No repository yet, as on the welcome screen.
+    showing.value = true;
+    await settle();
+    expect(open.value).toBe(false);
+    overview.value = { path: "/repo" };
+    await settle();
+    expect(open.value).toBe(true);
+    expect(opened()).toEqual([["/repo", { command: "claude", kind: "agent" }]]);
+    // Hidden, it stays hidden, in this repository or another.
+    open.value = false;
+    overview.value = { path: "/other" };
+    await settle();
+    expect(open.value).toBe(false);
+    expect(opened()).toHaveLength(1);
+  });
+
+  test("a workspace restored behind another opens its panel once it's shown", async () => {
+    const showing = ref(false);
+    const { open } = panelFor("/repo", { active: () => showing.value, openFirst: true });
+    await settle();
+    expect(open.value).toBe(false);
+    expect(opened()).toEqual([]);
+    showing.value = true;
+    await settle();
+    expect(open.value).toBe(true);
+    expect(opened()).toHaveLength(1);
+  });
+
+  test("without it, the panel waits to be opened", async () => {
+    const { open } = panelFor("/repo");
+    await settle();
+    expect(open.value).toBe(false);
+    expect(opened()).toEqual([]);
+  });
 });
 
 test("notices are for the workspace showing only", async () => {
