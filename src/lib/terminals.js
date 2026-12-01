@@ -66,6 +66,7 @@ export {
   agentCommandSet,
   checkAgents,
   defaultAgentCommand,
+  defaultAgentTitle,
   missingAgent,
   saveAgentCommand,
   setAgentCommand,

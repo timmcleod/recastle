@@ -282,6 +282,58 @@ test("with no agent installed, the notice names the default agent, as it's chang
   expect(errors).toEqual([]);
 });
 
+test("Agent Command… says whether it overrides the default agent, and Use Default goes back to it", async () => {
+  await start();
+  await until(() => showing().querySelectorAll(".terminal-tabs .pane-tab").length === 1);
+  const more = () => showing().querySelector(".terminal-tabs [title='More']").click();
+  const agentItem = () => [...document.querySelectorAll(".menu [role=menuitem]")].find((i) => i.textContent.includes("Agent Command…"));
+  const dialog = () => document.querySelector(".backdrop form");
+  const button = (text) => [...dialog().querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+
+  more();
+  await until(() => !!agentItem());
+  expect(agentItem().textContent).toContain("Default: Claude Code");
+  agentItem().click();
+  await until(() => !!dialog());
+  expect(dialog().textContent).toContain("Runs the default agent, Claude Code");
+  expect(button("Use Default")).toBeUndefined();
+  const field = dialog().querySelector("input");
+  field.value = "claude --model opus";
+  field.dispatchEvent(new Event("input"));
+  button("Save").click();
+  await until(() => !dialog());
+
+  more();
+  await until(() => !!agentItem());
+  expect(agentItem().textContent).toContain("Custom for this repository");
+  agentItem().click();
+  await until(() => !!dialog());
+  expect(dialog().textContent).toContain("Overrides the default agent, Claude Code, for this repository only.");
+  button("Use Default").click();
+  await until(() => !dialog());
+  const { agentCommandSet } = await import("./lib/repositoryAgent.js");
+  expect(agentCommandSet(RECASTLE)).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("the notice is over the shell opened in place of the agent only while it's showing, and goes once the agent's installed", async () => {
+  await start();
+  const notice = () => showing().querySelector(".agent-missing");
+  const tabs = () => [...showing().querySelectorAll(".terminal-tabs .pane-tab")];
+  await until(() => !!notice());
+  // A shell asked for, showing: not over it.
+  showing().querySelector(".terminal-tabs [title^='New Terminal']").click();
+  await until(() => tabs().length === 2);
+  await until(() => !notice());
+  tabs()[0].click();
+  await until(() => !!notice());
+  // Installed meanwhile, as by its installer, it's found as the window's come back to.
+  answers.programs_available = ({ programs }) => programs.map(() => true);
+  globalThis.dispatchEvent(new Event("focus"));
+  await until(() => !notice());
+  expect(errors).toEqual([]);
+});
+
 test("with only Codex installed, the panel opens on it, not on a shell asking to install Claude Code", async () => {
   answers.programs_available = ({ programs }) => programs.map((program) => program === "codex");
   await start();

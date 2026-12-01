@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import {
   agentCommand,
+  agentCommandOverrides,
   agentCommandSet,
   checkAgents,
   checkAgentsUntilChosen,
   chooseDefault,
   defaultAgentCommand,
+  defaultAgentTitle,
   installedAgents,
   missingAgent,
   saveAgentCommand,
@@ -111,7 +113,7 @@ describe("missingAgent", () => {
 describe("Agent Command…", () => {
   beforeEach(() => {
     settings.defaultAgent = "codex";
-    for (const path of ["/repo", "/other"]) setAgentCommand(path, "");
+    for (const { path } of agentCommandOverrides()) setAgentCommand(path, "");
   });
 
   test("saved as the default agent it was, a repository stays on the default, following Settings", () => {
@@ -130,6 +132,23 @@ describe("Agent Command…", () => {
     // Once its own, saved as the default, it stays its own: that's chosen, not left.
     saveAgentCommand("/repo", "gemini");
     expect(agentCommandSet("/repo")).toBe("gemini");
+  });
+
+  test("the repositories with their own are listed, by path, for Settings to show and put back on the default", () => {
+    setAgentCommand("/code/zed", "claude --resume");
+    setAgentCommand("/code/api", "cd api && codex");
+    expect(agentCommandOverrides()).toEqual([
+      { path: "/code/api", command: "cd api && codex" },
+      { path: "/code/zed", command: "claude --resume" },
+    ]);
+    setAgentCommand("/code/api", "");
+    expect(agentCommandOverrides().map((own) => own.path)).toEqual(["/code/zed"]);
+  });
+
+  test("the default agent is named in full, as the dialog and menu say it", () => {
+    expect(defaultAgentTitle()).toBe("Codex CLI");
+    settings.defaultAgent = null;
+    expect(defaultAgentTitle()).toBe("Claude Code");
   });
 });
 
@@ -152,9 +171,10 @@ describe("choosing the default", () => {
     expect(missingAgent("claude")).toBeNull();
   });
 
-  test("a value saved that isn't an agent Recastle knows is taken for none", () => {
+  test("a value saved that isn't an agent Recastle knows is taken for none, named and run alike", () => {
     settings.defaultAgent = "aider";
     expect(defaultAgentCommand()).toBe("claude");
+    expect(defaultAgentTitle()).toBe("Claude Code");
     settings.defaultAgent = null;
   });
 

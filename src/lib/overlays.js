@@ -25,14 +25,19 @@ function settle(slot, value) {
 
 export const formDialog = shallowRef(null);
 
+/** What openForm resolves to when its other button, `otherLabel`, is chosen: never any form's values. */
+export const OTHER_CHOICE = Symbol("other choice");
+
 /**
  * Shows a modal form and resolves to its values, or null if canceled.
  *
  * fields: [{ key, label, type: "text" | "password" | "textarea" | "select" | "checkbox", value, options, placeholder }]
  * draft: a key for what's typed (see drafts.js): canceling keeps it for next time.
+ * otherLabel: a button for another way out than confirming, as "Use Default", which
+ * resolves to OTHER_CHOICE.
  */
-export function openForm({ title, message = "", fields = [], confirmLabel = "OK", danger = false, draft = null }) {
-  return show(formDialog, { title, message, fields, confirmLabel, danger, draft });
+export function openForm({ title, message = "", fields = [], confirmLabel = "OK", danger = false, draft = null, otherLabel = null }) {
+  return show(formDialog, { title, message, fields, confirmLabel, danger, draft, otherLabel });
 }
 
 export const closeForm = (values) => settle(formDialog, values);

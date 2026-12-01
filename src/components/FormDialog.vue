@@ -1,7 +1,7 @@
 <script setup>
 import { nextTick, onMounted, reactive, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { closeForm } from "../lib/overlays.js";
+import { closeForm, OTHER_CHOICE } from "../lib/overlays.js";
 import { focusDialog, submitOnEnter } from "../lib/dialogKeys.js";
 import { draftFor, dropDraft, keepDraft } from "../lib/drafts.js";
 
@@ -42,6 +42,12 @@ function submit() {
   if (!ready()) return;
   dropDraft(props.dialog.draft);
   closeForm({ ...values });
+}
+
+// The other way out, as Use Default, whatever's typed (see openForm).
+function chooseOther() {
+  dropDraft(props.dialog.draft);
+  closeForm(OTHER_CHOICE);
 }
 
 onMounted(async () => {
@@ -92,6 +98,7 @@ onMounted(async () => {
       </template>
 
       <div class="buttons">
+        <button v-if="dialog.otherLabel" type="button" class="secondary-button other" @click="chooseOther()">{{ dialog.otherLabel }}</button>
         <button ref="cancelButton" type="button" class="secondary-button" @click="cancel()">Cancel</button>
         <button type="submit" class="primary-button" :class="{ danger: dialog.danger }" :disabled="!ready()">
           {{ dialog.confirmLabel }}
@@ -202,6 +209,11 @@ h2 {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
+}
+
+/* The other way out stands apart, at the start, from Cancel and confirming. */
+.buttons .other {
+  margin-right: auto;
 }
 
 .danger {

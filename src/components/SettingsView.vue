@@ -22,6 +22,8 @@ import { loadAvatars } from "../lib/avatars.js";
 import { githubAccount as account, NEW_TOKEN_URL, signInWithToken, signOut as githubSignOut } from "../lib/github.js";
 import { settings } from "../lib/settings.js";
 import { AGENTS } from "../lib/agents.js";
+import { agentCommandOverrides, setAgentCommand } from "../lib/repositoryAgent.js";
+import { folderName } from "../lib/format.js";
 import { NEW_TERMINAL_KEYS, shortcut } from "../lib/platform.js";
 import { cloneFolder } from "../lib/clone.js";
 import { checkForUpdates, updates } from "../lib/updates.js";
@@ -592,6 +594,20 @@ const SAMPLE = {
                 </button>
               </div>
             </div>
+            <!-- Repositories that override it, which changing it doesn't change, each to put back on it. -->
+            <div v-if="agentCommandOverrides().length" class="item column">
+              <div class="text">
+                <div class="title">Repositories with their own agent command</div>
+                <div class="desc">These run their own command, set in the terminal's ⋯ menu, rather than the default agent.</div>
+              </div>
+              <ul class="overrides">
+                <li v-for="own in agentCommandOverrides()" :key="own.path" :title="own.path">
+                  <span class="override-name">{{ folderName(own.path) }}</span>
+                  <code class="mono override-command">{{ own.command }}</code>
+                  <button class="secondary-button" @click="setAgentCommand(own.path, '')">Use Default</button>
+                </li>
+              </ul>
+            </div>
             <div class="item">
               <div class="text">
                 <div class="title">Notify when an agent finishes or needs you</div>
@@ -958,6 +974,42 @@ h2 {
   gap: 12px;
 }
 
+.overrides {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overrides li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.override-name {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.override-command {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-sm);
+  color: var(--text-secondary);
+}
+
+.overrides button {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: var(--font-ui);
+}
 
 .item.off {
   opacity: 0.55;

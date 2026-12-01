@@ -1,17 +1,19 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ChevronDown, ChevronUp, Ellipsis, Info, Plug, Plus, SquareTerminal, X } from "lucide-vue-next";
-import { askConfirm, openForm, openMenu } from "../lib/overlays.js";
+import { askConfirm, openForm, openMenu, OTHER_CHOICE } from "../lib/overlays.js";
 import { isMac, NEW_TERMINAL_KEYS, shortcut } from "../lib/platform.js";
 import { dragEdge } from "../lib/resize.js";
 import { settings } from "../lib/settings.js";
 import {
   AGENTS,
   agentCommand,
+  agentCommandSet,
   agentName,
   checkAgents,
   copySelection,
   defaultAgentCommand,
+  defaultAgentTitle,
   fitTab,
   isBusy,
   markSeen,
@@ -24,6 +26,7 @@ import {
   programOf,
   removeTab,
   saveAgentCommand,
+  setAgentCommand,
   startTab,
   tabLabel as label,
   tabsFor,
@@ -252,14 +255,24 @@ onBeforeUnmount(() => {
   window.removeEventListener("focus", checkAgents);
 });
 
+// What the repository runs as its agent, set here, overriding the default agent in
+// Settings for this repository only; or Use Default, to go back to it.
 async function editAgentCommand() {
+  const own = !!agentCommandSet(props.path);
   const values = await openForm({
-    title: "Agent Command",
-    message: `What the ${agent.value} button runs in “${props.name}”: “claude” for Claude Code, or another agent that runs in a terminal, such as “codex” or “gemini”. Shift+Enter starts a new line in the prompts of Claude Code, Codex and Gemini CLI. Left as the default agent, ${agentName(defaultAgentCommand())}, it follows Settings.`,
+    title: `Agent Command for “${props.name}”`,
+    message: [
+      own
+        ? `Overrides the default agent, ${defaultAgentTitle()}, for this repository only. Use Default goes back to it.`
+        : `Runs the default agent, ${defaultAgentTitle()}, which Settings sets. A command here overrides it for this repository only.`,
+      "Use “claude” for Claude Code, or another agent that runs in a terminal, such as “codex” or “gemini”, with any options. Shift+Enter starts a new line in the prompts of Claude Code, Codex and Gemini CLI.",
+    ].join("\n\n"),
     fields: [{ key: "command", label: "Command", type: "text", value: command.value, placeholder: defaultAgentCommand() }],
     confirmLabel: "Save",
+    otherLabel: own ? "Use Default" : null,
   });
-  if (values) saveAgentCommand(props.path, values.command ?? "");
+  if (values === OTHER_CHOICE) setAgentCommand(props.path, "");
+  else if (values) saveAgentCommand(props.path, values.command ?? "");
 }
 
 // The ⋯ menu: a new tab of the repository's agent, then of each other agent Recastle
@@ -288,7 +301,11 @@ function moreMenu(event) {
     { separator: true },
     ...others,
     { separator: true },
-    { label: "Agent Command…", action: editAgentCommand },
+    {
+      label: "Agent Command…",
+      detail: agentCommandSet(props.path) ? "Custom for this repository" : `Default: ${defaultAgentTitle()}`,
+      action: editAgentCommand,
+    },
     {
       label: `Start ${agent.value} When the Terminal Opens`,
       checked: settings.terminalStartsAgent,

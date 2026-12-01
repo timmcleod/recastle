@@ -70,7 +70,7 @@ test("ends with the copyright and license, as the system's About panel had them"
   expect(openUrl).toHaveBeenCalledWith("https://github.com/timmcleod/recastle/blob/main/LICENSE");
 });
 
-test("the default agent is chosen there, for repositories without an agent command of their own", async () => {
+test("the default agent is chosen there, and the repositories overriding it are listed, each to put back on it", async () => {
   settings.defaultAgent = null;
   setAgentCommand("/code/api", "cd api && codex");
   mount({ standalone: true });
@@ -78,7 +78,14 @@ test("the default agent is chosen there, for repositories without an agent comma
   const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
   button("Gemini CLI").click();
   expect(agentCommand("/code/recastle")).toBe("gemini");
+  // Overridden, it doesn't follow.
   expect(agentCommand("/code/api")).toBe("cd api && codex");
-  setAgentCommand("/code/api", "");
+  const listed = document.querySelector(".overrides li");
+  expect(listed.textContent).toContain("api");
+  expect(listed.textContent).toContain("cd api && codex");
+  listed.querySelector("button").click();
+  await nextTick();
+  expect(agentCommand("/code/api")).toBe("gemini");
+  expect(document.querySelector(".overrides")).toBeNull();
   settings.defaultAgent = null;
 });

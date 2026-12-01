@@ -42,6 +42,12 @@ export function saveAgentCommand(path, typed) {
   setAgentCommand(path, command);
 }
 
+/** The repositories with an agent command of their own, which Settings' default agent doesn't change: [{ path, command }], by path. */
+export const agentCommandOverrides = () =>
+  Object.entries(agentCommands)
+    .map(([path, command]) => ({ path, command }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+
 // --- The default ------------------------------------------------------------------------
 
 // The default agent chosen, as one of AGENTS, or undefined: none yet, or a value saved
@@ -55,6 +61,9 @@ const chosen = () => AGENTS.find((agent) => agent.program === settings.defaultAg
  * until it's chosen in Settings. Claude Code until then.
  */
 export const defaultAgentCommand = () => (chosen() ?? AGENTS[0]).program;
+
+/** The default agent's full name, as "Codex CLI". */
+export const defaultAgentTitle = () => (chosen() ?? AGENTS[0]).title;
 
 // --- Which are installed ----------------------------------------------------------------
 
