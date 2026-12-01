@@ -55,6 +55,22 @@ describe("the default agent", () => {
     expect(agentCommand("/repo")).toBe("claude");
   });
 
+  test("one chosen while a check was under way, here or in another window, stays", async () => {
+    let answer;
+    vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const checking = checkAgents();
+    settings.defaultAgent = "gemini";
+    answer([true, true, true]);
+    await checking;
+    expect(settings.defaultAgent).toBe("gemini");
+  });
+
+  test("one saved that isn't an agent Recastle knows, as by a later version, is replaced by what's installed", async () => {
+    settings.defaultAgent = "someday";
+    await installed(false, true, false);
+    expect(settings.defaultAgent).toBe("codex");
+  });
+
   test("of two checks, the later's answer stands, whichever comes back first", async () => {
     let answerFirst;
     vi.mocked(invoke).mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));

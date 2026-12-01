@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { dismissMissingAgent, followNotNow, forgetMissingAgents, missingAgentNotice, noteShellInstead } from "./missingAgentNotice.js";
+import { dismissMissingAgent, followNotNow, forgetMissingAgents, forgetShellInstead, missingAgentNotice, noteShellInstead } from "./missingAgentNotice.js";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -13,7 +13,7 @@ const SHELL = { key: 1, kind: "shell" };
 // The panel of /repo, its shell tab 1 opened in place of Claude Code and showing, as it
 // is but for `more`; the agent it says isn't installed, by program.
 const notice = (more = {}) =>
-  missingAgentNotice("/repo", { tabs: [SHELL], active: SHELL.key, missing: CLAUDE, startsAgent: true, ...more })?.program ?? null;
+  missingAgentNotice("/repo", { active: SHELL.key, missing: CLAUDE, startsAgent: true, ...more })?.program ?? null;
 
 beforeEach(() => {
   forgetMissingAgents();
@@ -24,7 +24,7 @@ beforeEach(() => {
 
 test("over the shell opened in place of the agent, it says the agent isn't installed; in another repository, nothing", () => {
   expect(notice()).toBe("claude");
-  expect(missingAgentNotice("/other", { tabs: [SHELL], active: SHELL.key, missing: CLAUDE, startsAgent: true })).toBeNull();
+  expect(missingAgentNotice("/other", { active: SHELL.key, missing: CLAUDE, startsAgent: true })).toBeNull();
 });
 
 test("it names the agent the repository runs now, as another's chosen in Settings, while that one's missing", () => {
@@ -34,17 +34,17 @@ test("it names the agent the repository runs now, as another's chosen in Setting
 
 describe("it goes", () => {
   test("from another tab showing, as one opened as asked for, or the installer's, and comes back with it", () => {
-    const other = { key: 2, kind: "shell" };
-    expect(notice({ tabs: [SHELL, other], active: other.key })).toBeNull();
-    expect(notice({ tabs: [SHELL, other], active: SHELL.key })).toBe("claude");
+    expect(notice({ active: 2 })).toBeNull();
+    expect(notice({ active: SHELL.key })).toBe("claude");
   });
 
   test("with that shell", () => {
-    expect(notice({ tabs: [{ key: 2, kind: "shell" }], active: 2 })).toBeNull();
+    expect(notice({ active: 2 })).toBeNull();
   });
 
-  test("once an agent tab opens", () => {
-    expect(notice({ tabs: [SHELL, { key: 2, kind: "agent" }] })).toBeNull();
+  test("for good once an agent tab opens, not to come back as it closes", () => {
+    forgetShellInstead("/repo");
+    expect(notice()).toBeNull();
   });
 
   test("where the panel's set to start a shell", () => {
@@ -55,7 +55,7 @@ describe("it goes", () => {
     dismissMissingAgent();
     noteShellInstead("/other", SHELL.key);
     expect(notice()).toBeNull();
-    expect(missingAgentNotice("/other", { tabs: [SHELL], active: SHELL.key, missing: CLAUDE, startsAgent: true })).toBeNull();
+    expect(missingAgentNotice("/other", { active: SHELL.key, missing: CLAUDE, startsAgent: true })).toBeNull();
     expect(invoke).toHaveBeenCalledWith("put_agent_notice_away");
   });
 });

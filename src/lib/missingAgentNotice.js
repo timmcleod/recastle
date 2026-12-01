@@ -19,17 +19,25 @@ export function noteShellInstead(path, tab) {
 }
 
 /**
+ * Forgets that the panel of the repository at `path` opened a shell in place of its
+ * agent, as an agent tab's opened there (see openTerminal): the notice goes for good,
+ * not to come back once that tab's closed.
+ */
+export function forgetShellInstead(path) {
+  shellInstead.delete(path);
+}
+
+/**
  * The agent the panel of the repository at `path` should say isn't installed, or null:
  * `missing`, the one it runs now as missingAgent has it, so choosing another in Settings,
  * or the ⋯ menu, says whether that one is. Only over the shell opened in place of the
- * agent, while it's the tab `active` among the repository's `tabs`, not one opened as
- * asked for; and only until Not Now, an agent tab's opened, or the panel's set not to
- * start the agent (`startsAgent`).
+ * agent, while it's the tab `active`, not one opened as asked for; and only until Not
+ * Now, an agent tab's opened, or the panel's set not to start the agent (`startsAgent`).
  */
-export function missingAgentNotice(path, { tabs, active, missing, startsAgent }) {
+export function missingAgentNotice(path, { active, missing, startsAgent }) {
   const tab = shellInstead.get(path);
   if (notNow.value || !missing || !startsAgent || tab == null || active !== tab) return null;
-  return tabs.some((t) => t.kind === "agent") ? null : missing;
+  return missing;
 }
 
 /** Puts the notice away in every repository and window, until Recastle quits. */

@@ -21,7 +21,7 @@ vi.mock("@tauri-apps/plugin-notification", () => ({
   sendNotification: vi.fn(),
 }));
 
-const { busyIn, closeTerminalsOf, optionCharacter, removeTab, repositoryStates, sendToAgent, startAgentOn, startTab, tabsFor, terminals, typePaths } = await import("./terminals.js");
+const { busyIn, closeTerminalsOf, openTerminal, optionCharacter, removeTab, repositoryStates, sendToAgent, startAgentOn, startTab, tabsFor, terminals, typePaths } = await import("./terminals.js");
 const { nextTick } = await import("vue");
 
 beforeEach(() => vi.mocked(invoke).mockReset());
@@ -64,6 +64,31 @@ describe("sendToAgent", () => {
     expect(tabsFor("/two").tabs).toHaveLength(1);
     tab.id = null;
     closeTerminalsOf("/two");
+  });
+
+  test("an agent tab opened while it checked which are installed, as the panel opens its own, is the one sent to", async () => {
+    let answer;
+    vi.mocked(invoke).mockImplementation((command, args) =>
+      command === "programs_available" ? new Promise((resolve) => (answer = () => resolve(args.programs.map(() => true)))) : Promise.resolve(null),
+    );
+    const sent = sendToAgent("/four", "Review these");
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    const tab = agentTab("/four");
+    answer();
+    expect((await sent).key).toBe(tab.key);
+    expect(tabsFor("/four").tabs).toHaveLength(1);
+  });
+
+  test("to an agent tab that's just opened, it's pasted once its agent's started, not into the shell before", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) => (command === "terminal_busy" ? true : null));
+    const tab = agentTab("/five");
+    Object.assign(tab.session, { openedAt: Date.now(), started: false });
+    const sent = sendToAgent("/five", "Review these");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(tab.session.term.paste).not.toHaveBeenCalled();
+    Object.assign(tab.session, { started: true, lastOutput: 0 });
+    expect((await sent).key).toBe(tab.key);
+    expect(tab.session.term.paste).toHaveBeenCalledWith("Review these");
   });
 
   test("where the agent isn't installed, opens no tab to say \"command not found\", saying which it is", async () => {
@@ -116,6 +141,17 @@ test("an agent that isn't installed isn't started on a task, to say only \"comma
   vi.mocked(invoke).mockReset().mockImplementation(async (command, args) => (command === "programs_available" ? args.programs.map(() => false) : null));
   expect((await startAgentOn("/repo", "Fix it"))?.missing?.program).toBe("claude");
   expect(invoke).not.toHaveBeenCalledWith("terminal_open", expect.anything());
+});
+
+test("an agent tab opening puts away the notice that the agent isn't installed, for good", async () => {
+  const { missingAgentNotice, noteShellInstead } = await import("./missingAgentNotice.js");
+  vi.mocked(invoke).mockResolvedValue(null);
+  noteShellInstead("/noted", 1);
+  const notice = () => missingAgentNotice("/noted", { active: 1, missing: { program: "claude" }, startsAgent: true });
+  expect(notice()).not.toBeNull();
+  openTerminal("/noted", { command: "claude", kind: "agent" });
+  closeTerminalsOf("/noted");
+  expect(notice()).toBeNull();
 });
 
 test("types dropped files' paths in the tab, quoted for its shell, then a space", () => {

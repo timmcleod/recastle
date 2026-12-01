@@ -1983,6 +1983,7 @@ const breadcrumb = computed(() => {
     <TerminalPanel
       ref="terminalPanel"
       :open="terminalOpen"
+      :showing="active()"
       :height="shownPanes.terminal"
       @update:height="(height) => (panes.terminal = height)"
       :path="overview.path"

@@ -62,7 +62,7 @@ function panelFor(path = "/repo", { active, openFirst } = {}) {
 // Claude Code missing and its last tab showing.
 const noticed = (path) => {
   const { tabs } = tabsFor(path);
-  return missingAgentNotice(path, { tabs, active: tabs.at(-1)?.key, missing: { program: "claude" }, startsAgent: true })?.program ?? null;
+  return missingAgentNotice(path, { active: tabs.at(-1)?.key, missing: { program: "claude" }, startsAgent: true })?.program ?? null;
 };
 const opened = () => vi.mocked(terminals.openTerminal).mock.calls.map(([path, options]) => [path, options]);
 const settle = () => new Promise((resolve) => setTimeout(resolve));

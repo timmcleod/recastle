@@ -49,6 +49,8 @@ const props = defineProps({
   name: { type: String, required: true },
   // Showing in full, rather than as its row of tabs.
   open: { type: Boolean, required: true },
+  // In the window's tab showing, rather than one behind it.
+  showing: { type: Boolean, default: true },
   // Its height in pixels, which dragging its top edge changes.
   height: { type: Number, required: true },
 });
@@ -226,7 +228,6 @@ onMounted(checkAgents);
 // missingAgentNotice.js).
 const missingNotice = computed(() =>
   missingAgentNotice(props.path, {
-    tabs: group.value.tabs,
     active: group.value.active,
     missing: missingAgent(command.value),
     startsAgent: settings.terminalStartsAgent,
@@ -234,26 +235,29 @@ const missingNotice = computed(() =>
 );
 onMounted(followNotNow);
 
-// While it says so, it checks again every few seconds, and as the window's come back
-// to, so it goes once the agent's installed, as by the installer it typed, without
-// waiting for the ⋯ menu to look. Each check looks for a few files, and asks the login
-// shell for its PATH at most once a minute (see terminal.rs).
+// While it says so, on the screen, it checks again every few seconds, and as the
+// window's come back to, so it goes once the agent's installed, as by the installer it
+// typed, without waiting for the ⋯ menu to look. Each check looks for a few files, and
+// asks the login shell for its PATH at most once a minute (see terminal.rs). Each panel
+// has its own focus listener, so one stopping doesn't stop another's.
 const RECHECK_EVERY = 5000;
 let recheck = 0;
-watch(
-  () => !!missingNotice.value,
-  (shown) => {
-    clearInterval(recheck);
-    window.removeEventListener("focus", checkAgents);
-    if (!shown) return;
-    recheck = setInterval(checkAgents, RECHECK_EVERY);
-    window.addEventListener("focus", checkAgents);
-  },
-);
-onBeforeUnmount(() => {
+const recheckNow = () => checkAgents();
+function stopRechecking() {
   clearInterval(recheck);
-  window.removeEventListener("focus", checkAgents);
-});
+  window.removeEventListener("focus", recheckNow);
+}
+watch(
+  () => props.showing && props.open && !!missingNotice.value,
+  (shown) => {
+    stopRechecking();
+    if (!shown) return;
+    recheck = setInterval(recheckNow, RECHECK_EVERY);
+    window.addEventListener("focus", recheckNow);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(stopRechecking);
 
 // What the repository runs as its agent, set here, overriding the default agent in
 // Settings for this repository only; or Use Default, to go back to it.

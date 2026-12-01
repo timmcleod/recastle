@@ -1,4 +1,5 @@
 import { shellEscape } from "./shell.js";
+import { forgetShellInstead } from "./missingAgentNotice.js";
 import { markRaw, reactive, watch } from "vue";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -227,6 +228,8 @@ export function openTerminal(path, { command = null, input = null, kind = "shell
     folder,
     task,
     started: false,
+    openedAt: Date.now(),
+    ready: null,
     typed: [],
     front: null,
     checkAt: 0,
@@ -243,6 +246,8 @@ export function openTerminal(path, { command = null, input = null, kind = "shell
 
   group.tabs.push(tab);
   group.active = tab.key;
+  // The panel's notice that its agent isn't installed goes, with an agent here now.
+  if (kind === "agent") forgetShellInstead(path);
   return tab;
 }
 
@@ -300,19 +305,26 @@ export function sendToAgent(path, text, options = {}) {
 
 async function sendNow(path, text, { wanted = () => true }) {
   const group = tabsFor(path);
-  const agents = group.tabs.filter((tab) => tab.kind === "agent");
-  let tab = agents.find((t) => t.key === group.active) ?? agents.at(-1);
+  const agentTab = () => {
+    const agents = group.tabs.filter((tab) => tab.kind === "agent");
+    return agents.find((t) => t.key === group.active) ?? agents.at(-1);
+  };
+  let tab = agentTab();
   if (!tab) {
     // Which are installed, for whether it is, and for the default agent to be chosen.
     await checkAgents();
     if (!wanted()) return null;
+    // One may have opened while that was checked, as the panel opens its own.
+    tab = agentTab();
+  }
+  if (!tab) {
     const command = agentCommand(path);
     // Not installed, its command would only say "command not found".
     const missing = missingAgent(command);
     if (missing) return { missing };
     tab = openTerminal(path, { command, kind: "agent" });
-    if (!(await agentStarted(tab)) || !wanted()) return null;
   }
+  if (!(await agentReady(tab)) || !wanted()) return null;
   group.active = tab.key;
   pasteInto(tab, text);
   return tab;
@@ -358,17 +370,28 @@ export function withoutControls(text) {
   return text.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
 }
 
+// How long an agent tab's agent has to start, from when the tab opened.
+const STARTS_WITHIN = 30000;
+
+// Whether an agent tab's agent is ready to be pasted into: one opened in the last half
+// minute, by a send or by the panel, once it's started (see agentStarted), each send
+// waiting on the same; one opened before, as it is, since its agent's had time.
+function agentReady(tab) {
+  if (Date.now() - (tab.session.openedAt ?? 0) >= STARTS_WITHIN) return true;
+  return (tab.session.ready ??= agentStarted(tab));
+}
+
 // Whether the agent a new tab runs has started and settled: something other than the
-// shell is in front, and it's printed nothing for a moment. Not, after half a minute,
-// as when it isn't installed, so nothing's pasted into the shell instead.
+// shell is in front, and it's printed nothing for a moment, or said what it's doing. Not, half a minute after the
+// tab opened, as when it isn't installed, so nothing's pasted into the shell instead.
 async function agentStarted(tab) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const until = Date.now() + 30000;
+  const until = tab.session.openedAt + STARTS_WITHIN;
   while (Date.now() < until) {
     await wait(250);
     if (!tab.session.started || tab.id == null) continue;
     if (!(await isBusy(tab))) continue;
-    if (Date.now() - (tab.session.lastOutput ?? 0) > 1200) return true;
+    if (Date.now() - (tab.session.lastOutput ?? 0) > 1200 || tab.status) return true;
   }
   return false;
 }

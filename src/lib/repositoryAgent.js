@@ -90,7 +90,12 @@ export function checkAgents() {
       if (newest !== check) return newest;
       if (!found) return;
       installedAgents.value = Object.fromEntries(programs.map((program, i) => [program, found[i]]));
-      settings.defaultAgent ??= chooseDefault(installedAgents.value);
+      // Only while there's none, as read now, not as the check began: one chosen
+      // meanwhile, here or in another window, stays. One saved that isn't one of AGENTS,
+      // as by a later version, is none here.
+      if (chosen()) return;
+      const choice = chooseDefault(installedAgents.value);
+      if (choice) settings.defaultAgent = choice;
     });
   newest = check;
   return check;

@@ -162,8 +162,9 @@ afterEach(async () => {
   app?.unmount();
   document.body.replaceChildren();
   // A question a test left unanswered would otherwise keep the next test's waiting.
-  const { closeConfirm, confirmDialog } = await import("./lib/overlays.js");
+  const { closeConfirm, closeMenu, confirmDialog } = await import("./lib/overlays.js");
   while (confirmDialog.value) closeConfirm(false);
+  closeMenu();
   // Opening a repository opens its terminal panel, starting a terminal, which would
   // otherwise be there for the next test.
   const { closeTerminalsOf, terminals } = await import("./lib/terminals.js");
@@ -579,6 +580,35 @@ test("one tab looks as a window without tabs; a second brings their row, and clo
   tabNamed("other").querySelector(".close").click();
   await until(() => !document.querySelector(".tab-strip"));
   expect(document.documentElement.dataset.tabs).toBeUndefined();
+});
+
+test("the panel checks again for the agent it says isn't installed only while that's on the screen, in the tab showing", async () => {
+  await start();
+  const notice = () => showing().querySelector(".agent-missing");
+  await until(() => !!notice());
+  await openInNewTab("other");
+  await until(() => !!notice());
+  tabNamed("recastle").click();
+  await until(() => showingTab() === "recastle" && !!notice());
+  const checks = () => calls("programs_available").length;
+
+  // Hidden, as its row of tabs, it doesn't.
+  showing().querySelector(".terminal-tabs [title^='Hide']").click();
+  await until(() => !notice());
+  let before = checks();
+  globalThis.dispatchEvent(new Event("focus"));
+  await settle();
+  expect(checks()).toBe(before);
+
+  // Shown again, it does, though the other tab's panel stopped its own as it went behind.
+  showing().querySelector(".terminal-tabs .pane-tab").click();
+  await until(() => !!notice());
+  before = checks();
+  answers.programs_available = ({ programs }) => programs.map(() => true);
+  globalThis.dispatchEvent(new Event("focus"));
+  await until(() => !notice());
+  expect(checks()).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
 });
 
 test("a new tab opens to choose a repository in, which opens there, beside the other", async () => {
