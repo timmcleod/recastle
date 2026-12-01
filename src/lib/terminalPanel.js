@@ -121,9 +121,13 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
     const path = overview.value?.path;
     if (!path) return false;
     open.value = true;
-    const { sendToAgent } = await terminals();
+    const { offerInstall, sendToAgent } = await terminals();
     const tab = await sendToAgent(path, text, { wanted });
     if (gone) return false;
+    if (tab?.missing) {
+      if (await offerInstall(path, tab.missing, { then: "send it again" })) open.value = true;
+      return false;
+    }
     if (!tab) {
       tell("Couldn't Reach the Agent", "The agent tab's agent didn't start. Check the agent tab for why, then try again.");
       return false;

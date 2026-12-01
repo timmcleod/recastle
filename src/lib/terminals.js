@@ -280,22 +280,40 @@ export async function startTab(path, tab) {
   for (const data of session.typed.splice(0)) type(tab, data);
 }
 
+// Each repository's sends under way, by path, the last of them: one goes at a time, so
+// they arrive in the order they're sent, a second waiting for the agent the first started.
+const sending = new Map();
+
 /**
  * Puts `text` in the prompt of the repository's agent, as if pasted, without sending
  * it: in the agent tab showing, or else the last one opened, or else a new one, once
- * its agent has started. Resolves to the tab, or null if a new agent never started.
+ * its agent has started. Resolves to the tab; { missing: agent }, where a new one's
+ * agent isn't installed; or null if a new agent never started.
  */
-export async function sendToAgent(path, text, { wanted = () => true } = {}) {
+export function sendToAgent(path, text, options = {}) {
+  const sent = (sending.get(path) ?? Promise.resolve()).then(() => sendNow(path, text, options));
+  const last = sent.catch(() => {});
+  sending.set(path, last);
+  last.then(() => sending.get(path) === last && sending.delete(path));
+  return sent;
+}
+
+async function sendNow(path, text, { wanted = () => true }) {
   const group = tabsFor(path);
   const agents = group.tabs.filter((tab) => tab.kind === "agent");
   let tab = agents.find((t) => t.key === group.active) ?? agents.at(-1);
-  if (tab) {
-    group.active = tab.key;
-  } else {
+  if (!tab) {
+    // Which are installed, for whether it is, and for the default agent to be chosen.
+    await checkAgents();
     if (!wanted()) return null;
-    tab = openTerminal(path, { command: agentCommand(path), kind: "agent" });
+    const command = agentCommand(path);
+    // Not installed, its command would only say "command not found".
+    const missing = missingAgent(command);
+    if (missing) return { missing };
+    tab = openTerminal(path, { command, kind: "agent" });
     if (!(await agentStarted(tab)) || !wanted()) return null;
   }
+  group.active = tab.key;
   pasteInto(tab, text);
   return tab;
 }
@@ -319,7 +337,8 @@ export async function startAgentOn(path, task, { wanted = () => true } = {}) {
     openTerminal(path, { command, kind: "agent", task: withoutControls(task) });
     return "started";
   }
-  return (await sendToAgent(path, task, { wanted })) ? "pasted" : null;
+  const sent = await sendToAgent(path, task, { wanted });
+  return sent && !sent.missing ? "pasted" : null;
 }
 
 // Pasted as a terminal pastes, marked as a paste for programs that ask, as agents do,

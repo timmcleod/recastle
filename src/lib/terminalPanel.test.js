@@ -260,6 +260,15 @@ test("says when the agent can't take what's pasted", async () => {
   expect(tell).toHaveBeenCalledWith("Couldn't Reach the Agent", expect.any(String));
 });
 
+test("where the agent isn't installed, offers to install it rather than say it couldn't be reached", async () => {
+  const { pasteToAgent } = panelFor();
+  const claude = { program: "claude" };
+  vi.mocked(terminals.sendToAgent).mockResolvedValueOnce({ missing: claude });
+  expect(await pasteToAgent("Review this")).toBe(false);
+  expect(terminals.offerInstall).toHaveBeenCalledWith("/repo", claude, { then: "send it again" });
+  expect(tell).not.toHaveBeenCalled();
+});
+
 test("stops listening once the window's page goes", async () => {
   const { window } = panelFor();
   await settle();

@@ -45,6 +45,32 @@ describe("sendToAgent", () => {
     expect(typed()).toEqual([]);
   });
 
+  test("sent twice before there's an agent, opens one, and both go to it in the order sent, once it's started", async () => {
+    vi.mocked(invoke).mockImplementation(async (command, args) =>
+      command === "programs_available" ? args.programs.map(() => true) : command === "terminal_busy" ? true : null,
+    );
+    const first = sendToAgent("/two", "First");
+    const second = sendToAgent("/two", "Second");
+    await vi.waitFor(() => expect(tabsFor("/two").tabs).toHaveLength(1));
+    // Its agent starts, and settles: the terminal's stood in for, as no page shows it.
+    const [tab] = tabsFor("/two").tabs;
+    const paste = vi.fn();
+    tab.session.term.paste = paste;
+    Object.assign(tab.session, { started: true, lastOutput: 0 });
+    tab.id = 9;
+    expect(await first).toBe(tab);
+    expect(await second).toBe(tab);
+    expect(paste.mock.calls.map(([text]) => text)).toEqual(["First", "Second"]);
+    expect(tabsFor("/two").tabs).toHaveLength(1);
+    tab.id = null;
+    closeTerminalsOf("/two");
+  });
+
+  test("where the agent isn't installed, opens no tab to say \"command not found\", saying which it is", async () => {
+    vi.mocked(invoke).mockImplementation(async (command, args) => (command === "programs_available" ? args.programs.map(() => false) : null));
+    expect((await sendToAgent("/three", "Review these"))?.missing?.program).toBe("claude");
+    expect(tabsFor("/three").tabs).toEqual([]);
+  });
 });
 
 describe("each repository's agents", () => {
