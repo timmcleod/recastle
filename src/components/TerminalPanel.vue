@@ -1,7 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { invoke } from "@tauri-apps/api/core";
-import { ChevronDown, ChevronUp, Ellipsis, Plug, Plus, SquareTerminal, X } from "lucide-vue-next";
+import { ChevronDown, ChevronUp, Ellipsis, Info, Plug, Plus, SquareTerminal, X } from "lucide-vue-next";
 import { askConfirm, openForm, openMenu } from "../lib/overlays.js";
 import { isMac, NEW_TERMINAL_KEYS, shortcut } from "../lib/platform.js";
 import { dragEdge } from "../lib/resize.js";
@@ -10,8 +9,9 @@ import {
   AGENTS,
   agentCommand,
   agentName,
+  checkAgents,
   copySelection,
-  DEFAULT_AGENT_COMMAND,
+  defaultAgentCommand,
   fitTab,
   isBusy,
   markSeen,
@@ -23,12 +23,13 @@ import {
   paste,
   programOf,
   removeTab,
-  setAgentCommand,
+  saveAgentCommand,
   startTab,
   tabLabel as label,
   tabsFor,
 } from "../lib/terminals.js";
 import { dragCopy } from "../lib/dragImage.js";
+import { dismissMissingAgent, followNotNow, missingAgentNotice } from "../lib/missingAgentNotice.js";
 import { draggingFiles, onFilesDropped } from "../lib/fileDrag.js";
 import AgentIcon from "./AgentIcon.vue";
 import Spinner from "./Spinner.vue";
@@ -205,7 +206,8 @@ const agent = computed(() => agentName(command.value));
 // checked. `run` is the repository's agent command, unless another agent is picked
 // from the menu for this one tab.
 async function newAgent(run = command.value) {
-  const known = await missingAgent(run);
+  await checkAgents();
+  const known = missingAgent(run);
   if (known) {
     await offerInstall(props.path, known, { repositoryCommand: run === command.value });
     return;
@@ -213,24 +215,51 @@ async function newAgent(run = command.value) {
   openTerminal(props.path, { command: run, kind: "agent" });
 }
 
-// Which of the agents Recastle offers are installed, by program, as last checked: when
-// the panel opens, and again each time the ⋯ menu does.
-const installed = ref({});
-async function checkInstalled() {
-  const programs = AGENTS.map((a) => a.program);
-  const found = await invoke("programs_available", { programs }).catch(() => null);
-  if (found) installed.value = Object.fromEntries(programs.map((program, i) => [program, found[i]]));
-}
-onMounted(checkInstalled);
+// Which of the agents Recastle offers are installed (see agents.js) is checked as the
+// panel opens, and each time the ⋯ menu does: one may have been installed since.
+onMounted(checkAgents);
+
+// That the repository's agent isn't installed, over the shell opened in its place (see
+// missingAgentNotice.js).
+const missingNotice = computed(() =>
+  missingAgentNotice(props.path, {
+    tabs: group.value.tabs,
+    active: group.value.active,
+    missing: missingAgent(command.value),
+    startsAgent: settings.terminalStartsAgent,
+  }),
+);
+onMounted(followNotNow);
+
+// While it says so, it checks again every few seconds, and as the window's come back
+// to, so it goes once the agent's installed, as by the installer it typed, without
+// waiting for the ⋯ menu to look. Each check looks for a few files, and asks the login
+// shell for its PATH at most once a minute (see terminal.rs).
+const RECHECK_EVERY = 5000;
+let recheck = 0;
+watch(
+  () => !!missingNotice.value,
+  (shown) => {
+    clearInterval(recheck);
+    window.removeEventListener("focus", checkAgents);
+    if (!shown) return;
+    recheck = setInterval(checkAgents, RECHECK_EVERY);
+    window.addEventListener("focus", checkAgents);
+  },
+);
+onBeforeUnmount(() => {
+  clearInterval(recheck);
+  window.removeEventListener("focus", checkAgents);
+});
 
 async function editAgentCommand() {
   const values = await openForm({
     title: "Agent Command",
-    message: `What the ${agent.value} button runs in “${props.name}”: “claude” for Claude Code, or another agent that runs in a terminal, such as “codex” or “gemini”. Shift+Enter starts a new line in the prompts of Claude Code, Codex and Gemini CLI. Leave it empty for “${DEFAULT_AGENT_COMMAND}”.`,
-    fields: [{ key: "command", label: "Command", type: "text", value: command.value, placeholder: DEFAULT_AGENT_COMMAND }],
+    message: `What the ${agent.value} button runs in “${props.name}”: “claude” for Claude Code, or another agent that runs in a terminal, such as “codex” or “gemini”. Shift+Enter starts a new line in the prompts of Claude Code, Codex and Gemini CLI. Left as the default agent, ${agentName(defaultAgentCommand())}, it follows Settings.`,
+    fields: [{ key: "command", label: "Command", type: "text", value: command.value, placeholder: defaultAgentCommand() }],
     confirmLabel: "Save",
   });
-  if (values) setAgentCommand(props.path, values.command ?? "");
+  if (values) saveAgentCommand(props.path, values.command ?? "");
 }
 
 // The ⋯ menu: a new tab of the repository's agent, then of each other agent Recastle
@@ -238,7 +267,7 @@ async function editAgentCommand() {
 // which are installed, and an agent installed since shows so as soon as that's known,
 // with the menu still open.
 function moreMenu(event) {
-  const missing = (program) => (installed.value[program] === false ? "Not installed" : "");
+  const missing = (program) => (missingAgent(program) ? "Not installed" : "");
   // By name, as the tab's called: "npx @openai/codex" is Codex, though it runs npx.
   const others = AGENTS.filter((a) => a.name !== agent.value).map((a) => ({
     label: `New ${a.name} Tab`,
@@ -266,7 +295,7 @@ function moreMenu(event) {
       action: () => (settings.terminalStartsAgent = !settings.terminalStartsAgent),
     },
   ]);
-  checkInstalled();
+  checkAgents();
 }
 
 // Closing a tab with something still running in it, such as a dev server or Claude
@@ -378,6 +407,12 @@ function startResize(event) {
       <button v-if="open" class="icon-button small" :title="`Hide (${shortcut('Ctrl+\'')})`" @click="emit('hide')"><ChevronDown :size="15" /></button>
       <button v-else class="icon-button small" :title="`Show Terminal (${shortcut('Ctrl+\'')})`" @click="emit('show')"><ChevronUp :size="15" /></button>
     </header>
+    <div v-if="open && missingNotice" class="agent-missing">
+      <Info :size="15" class="agent-missing-icon" />
+      <span class="agent-missing-text">{{ missingNotice.title }} isn't installed yet. Would you like to install it?</span>
+      <button class="secondary-button" @click="offerInstall(path, missingNotice)">Install…</button>
+      <button class="secondary-button" @click="dismissMissingAgent">Not Now</button>
+    </div>
     <div
       v-show="open"
       ref="body"
@@ -438,6 +473,34 @@ function startResize(event) {
 
 .tab-mark.error {
   background: var(--danger);
+}
+
+/* Why the panel's a shell: its agent isn't installed. */
+.agent-missing {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--content-bg);
+  font-size: var(--font-ui);
+}
+
+.agent-missing-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.agent-missing-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-missing button {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: var(--font-ui);
 }
 
 .agent-button {

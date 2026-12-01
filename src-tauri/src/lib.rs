@@ -233,8 +233,9 @@ pub fn run() {
             terminal::terminal_busy,
             terminal::terminal_close,
             terminal::terminal_close_all,
-            terminal::program_available,
             terminal::programs_available,
+            terminal::agent_notice_put_away,
+            terminal::put_agent_notice_away,
             terminal::terminal_foreground,
 
             definitions::find_definitions,

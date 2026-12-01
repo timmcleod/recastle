@@ -8,10 +8,10 @@ use std::ffi::OsStr;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, LazyLock, Mutex};
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::WebviewWindow;
+use tauri::{AppHandle, Emitter, WebviewWindow};
 
 struct Terminal {
     master: Box<dyn MasterPty + Send>,
@@ -255,22 +255,35 @@ fn program_name(_pid: i32) -> Option<String> {
     None
 }
 
-/// Whether `program` can be run in a terminal: found on Recastle's PATH, where installers
-/// usually put it, or on the PATH the user's shell sets up, which an app started from
-/// the desktop may not have. When it can't tell, it says yes, leaving the terminal to
-/// say otherwise.
+/// Whether each of `programs` can be run in a terminal: found on Recastle's PATH, where
+/// installers usually put it, or on the PATH the user's shell sets up, which an app
+/// started from the desktop may not have. None where it can't tell, as when the shell
+/// doesn't say its PATH, so the page neither takes it for missing nor chooses another
+/// agent over it (see repositoryAgent.js).
 #[tauri::command]
-pub async fn program_available(program: String) -> bool {
-    tauri::async_runtime::spawn_blocking(move || available(&program)).await.unwrap_or(true)
-}
-
-/// Whether each of `programs` can be run, as `program_available` says.
-#[tauri::command]
-pub async fn programs_available(programs: Vec<String>) -> Vec<bool> {
+pub async fn programs_available(programs: Vec<String>) -> Vec<Option<bool>> {
     let count = programs.len();
     tauri::async_runtime::spawn_blocking(move || programs.iter().map(|program| available(program)).collect())
         .await
-        .unwrap_or_else(|_| vec![true; count])
+        .unwrap_or_else(|_| vec![None; count])
+}
+
+/// Whether Not Now was chosen on the terminal panel's notice that the agent isn't
+/// installed (see missingAgentNotice.js): kept here, so it lasts in every window, new
+/// ones too, until Recastle quits.
+static AGENT_NOTICE_PUT_AWAY: AtomicBool = AtomicBool::new(false);
+
+/// Whether the notice that the agent isn't installed has been put away.
+#[tauri::command]
+pub fn agent_notice_put_away() -> bool {
+    AGENT_NOTICE_PUT_AWAY.load(Ordering::Relaxed)
+}
+
+/// Puts the notice that the agent isn't installed away, in every window.
+#[tauri::command]
+pub fn put_agent_notice_away(app: AppHandle) {
+    AGENT_NOTICE_PUT_AWAY.store(true, Ordering::Relaxed);
+    let _ = app.emit("agent-notice-put-away", ());
 }
 
 /// The PATH the user's login shell sets up, as last asked for: starting the shell can
@@ -289,10 +302,10 @@ fn shell_path() -> Option<String> {
     path
 }
 
-fn available(program: &str) -> bool {
+fn available(program: &str) -> Option<bool> {
     let program = program.trim();
     if program.is_empty() {
-        return false;
+        return Some(false);
     }
     let home = std::env::var_os("HOME").map(PathBuf::from);
     // A path rather than a name; a relative one depends on where it's run.
@@ -301,26 +314,23 @@ fn available(program: &str) -> bool {
             (Some(rest), Some(home)) => home.join(rest),
             _ => PathBuf::from(program),
         };
-        return !full.is_absolute() || full.is_file();
+        return Some(!full.is_absolute() || full.is_file());
     }
     let on = |path: &OsStr| std::env::split_paths(path).any(|dir| dir.join(program).is_file());
     if std::env::var_os("PATH").is_some_and(|path| on(&path)) {
-        return true;
+        return Some(true);
     }
     // Where installers put programs: Claude Code's native installer and npm's, Homebrew.
     let usual = [".local/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin"];
     if let Some(home) = &home
         && usual.iter().any(|dir| home.join(dir).join(program).is_file())
     {
-        return true;
+        return Some(true);
     }
     if ["/opt/homebrew/bin", "/usr/local/bin"].iter().any(|dir| Path::new(dir).join(program).is_file()) {
-        return true;
+        return Some(true);
     }
-    match shell_path() {
-        Some(path) => on(OsStr::new(&path)),
-        None => true,
-    }
+    shell_path().map(|path| on(OsStr::new(&path)))
 }
 
 /// A terminal with a program running in it, which closing its window would stop.
@@ -587,13 +597,14 @@ mod tests {
 
     #[test]
     fn finding_programs() {
-        assert!(available("sh"));
-        assert!(available("/bin/sh"));
-        assert!(!available("recastle-no-such-program"));
-        assert!(!available("/no/such/program"));
-        assert!(!available("  "));
+        assert_eq!(available("sh"), Some(true));
+        assert_eq!(available("/bin/sh"), Some(true));
+        // Looked for on the shell's PATH too, which it can't tell without.
+        assert_ne!(available("recastle-no-such-program"), Some(true));
+        assert_eq!(available("/no/such/program"), Some(false));
+        assert_eq!(available("  "), Some(false));
         // Relative to wherever it's run, so not something to check here.
-        assert!(available("./bin/claude"));
+        assert_eq!(available("./bin/claude"), Some(true));
     }
 
     #[test]

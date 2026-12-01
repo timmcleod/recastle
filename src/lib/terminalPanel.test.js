@@ -6,6 +6,7 @@ import { tell } from "./overlays.js";
 import { settings } from "./settings.js";
 import * as terminals from "./terminals.js";
 import { useTerminalPanel } from "./terminalPanel.js";
+import { forgetMissingAgents, missingAgentNotice } from "./missingAgentNotice.js";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
 // settings.js sets the window's theme as it loads.
@@ -20,8 +21,13 @@ const { groups, tabsFor } = vi.hoisted(() => {
 vi.mock("./terminals.js", () => ({
   tabsFor,
   agentCommand: () => "claude",
-  missingAgent: vi.fn(async () => null),
-  openTerminal: vi.fn((path, options) => tabsFor(path).tabs.push({ key: tabsFor(path).tabs.length + 1, ...options })),
+  checkAgents: vi.fn(async () => {}),
+  missingAgent: vi.fn(() => null),
+  openTerminal: vi.fn((path, options) => {
+    const tab = { key: tabsFor(path).tabs.length + 1, ...options };
+    tabsFor(path).tabs.push(tab);
+    return tab;
+  }),
   sendToAgent: vi.fn(async () => ({ key: 1 })),
   startAgentOn: vi.fn(async () => "started"),
   offerInstall: vi.fn(async () => false),
@@ -52,6 +58,12 @@ function panelFor(path = "/repo", { active, openFirst } = {}) {
   panel.panel.value = { focus: vi.fn() };
   return { ...panel, overview, window, loadRepository };
 }
+// The agent the panel of the repository at `path` says isn't installed, if any, with
+// Claude Code missing and its last tab showing.
+const noticed = (path) => {
+  const { tabs } = tabsFor(path);
+  return missingAgentNotice(path, { tabs, active: tabs.at(-1)?.key, missing: { program: "claude" }, startsAgent: true })?.program ?? null;
+};
 const opened = () => vi.mocked(terminals.openTerminal).mock.calls.map(([path, options]) => [path, options]);
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -60,9 +72,10 @@ beforeEach(() => {
   vi.mocked(terminals.offerInstall).mockClear();
   for (const path of Object.keys(groups)) delete groups[path];
   vi.mocked(terminals.openTerminal).mockClear();
-  vi.mocked(terminals.missingAgent).mockReset().mockResolvedValue(null);
+  vi.mocked(terminals.missingAgent).mockReset().mockReturnValue(null);
   vi.mocked(invoke).mockClear();
   settings.terminalStartsAgent = true;
+  forgetMissingAgents();
 });
 afterEach(() => mounted?.unmount());
 
@@ -74,14 +87,18 @@ describe("showing the panel", () => {
     expect(opened()).toEqual([["/repo", { command: "claude", kind: "agent" }]]);
   });
 
-  test("starts a shell instead where the agent isn't installed, or Settings says to", async () => {
-    vi.mocked(terminals.missingAgent).mockResolvedValue({ program: "claude" });
+  test("starts a shell instead where the agent isn't installed, saying why, or where Settings says to", async () => {
+    const claude = { program: "claude" };
+    vi.mocked(terminals.missingAgent).mockReturnValue(claude);
     await panelFor().show();
     expect(opened()).toEqual([["/repo", { folder: "" }]]);
+    expect(noticed("/repo")).toBe("claude");
 
+    // Asked for, a shell's no stand-in for anything.
     settings.terminalStartsAgent = false;
     await panelFor("/other").show();
     expect(opened().at(-1)).toEqual(["/other", { folder: "" }]);
+    expect(noticed("/other")).toBeNull();
   });
 
   test("shows the tabs a repository has, starting nothing", async () => {
@@ -98,7 +115,8 @@ describe("showing the panel", () => {
     expect(opened()).toHaveLength(1);
   });
 
-  test("opens a shell for a new tab, or in a folder, whatever's there", async () => {
+  test("opens a shell for a new tab, or in a folder, whatever's there, as no stand-in for the agent", async () => {
+    vi.mocked(terminals.missingAgent).mockReturnValue({ program: "claude" });
     const { show } = panelFor();
     await show({ newTab: true });
     await show({ newTab: true, folder: "src" });
@@ -106,6 +124,7 @@ describe("showing the panel", () => {
       ["/repo", { folder: "" }],
       ["/repo", { folder: "src" }],
     ]);
+    expect(noticed("/repo")).toBeNull();
   });
 
   test("does nothing without a repository", async () => {
@@ -304,7 +323,7 @@ describe("whether the agent can start", () => {
 
   test("not, where it isn't: installing it's offered, and the panel shows the installer typed", async () => {
     const claude = { name: "Claude", title: "Claude Code", program: "claude" };
-    vi.mocked(terminals.missingAgent).mockResolvedValue(claude);
+    vi.mocked(terminals.missingAgent).mockReturnValue(claude);
     const { agentReady, open } = panelFor();
     expect(await agentReady()).toBe(false);
     expect(terminals.offerInstall).toHaveBeenCalledWith("/repo", claude, { then: "start the task again" });

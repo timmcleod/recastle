@@ -21,6 +21,7 @@ import GateLogo from "./GateLogo.vue";
 import { loadAvatars } from "../lib/avatars.js";
 import { githubAccount as account, NEW_TOKEN_URL, signInWithToken, signOut as githubSignOut } from "../lib/github.js";
 import { settings } from "../lib/settings.js";
+import { AGENTS } from "../lib/agents.js";
 import { NEW_TERMINAL_KEYS, shortcut } from "../lib/platform.js";
 import { cloneFolder } from "../lib/clone.js";
 import { checkForUpdates, updates } from "../lib/updates.js";
@@ -574,6 +575,25 @@ const SAMPLE = {
           <div class="card">
             <div class="item">
               <div class="text">
+                <div class="title">Default agent</div>
+                <div class="desc">
+                  What the terminal starts in every repository, unless one has its own agent command, set in the
+                  terminal's ⋯ menu. Recastle chooses one you have installed until you choose.
+                </div>
+              </div>
+              <div class="segmented">
+                <button
+                  v-for="agent in AGENTS"
+                  :key="agent.program"
+                  :class="{ active: settings.defaultAgent === agent.program }"
+                  @click="settings.defaultAgent = agent.program"
+                >
+                  {{ agent.title }}
+                </button>
+              </div>
+            </div>
+            <div class="item">
+              <div class="text">
                 <div class="title">Notify when an agent finishes or needs you</div>
                 <div class="desc">
                   While you're in another tab, repository or window, a notice says so, or the system's notification
@@ -586,8 +606,8 @@ const SAMPLE = {
               <div class="text">
                 <div class="title">Start the agent when the terminal opens</div>
                 <div class="desc">
-                  Opening the terminal with no tabs starts the agent the terminal's ⋯ menu sets, Claude Code unless you
-                  change it, rather than a shell. {{ NEW_TERMINAL_KEYS }} still opens a shell.
+                  Opening the terminal with no tabs starts the repository's agent, the default agent unless the
+                  terminal's ⋯ menu sets another, rather than a shell. {{ NEW_TERMINAL_KEYS }} still opens a shell.
                 </div>
               </div>
               <label class="switch"><input v-model="settings.terminalStartsAgent" type="checkbox" /><span /></label>
@@ -937,6 +957,7 @@ h2 {
   align-items: stretch;
   gap: 12px;
 }
+
 
 .item.off {
   opacity: 0.55;

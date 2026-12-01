@@ -41,6 +41,10 @@ const DEFAULTS = {
   // Opening the terminal panel with no tabs starts the agent (see agents.js) rather
   // than a shell.
   terminalStartsAgent: true,
+  // The agent a repository runs where it has no agent command of its own, by its
+  // program: "claude", "codex" or "gemini" (see AGENTS). Null until Recastle first finds
+  // one installed, and chooses it (see checkAgents).
+  defaultAgent: null,
   // Fetch the open repository's remotes every `fetchMinutes` minutes.
   fetchInBackground: true,
   fetchMinutes: 5,

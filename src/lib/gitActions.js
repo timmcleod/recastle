@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { agentCommand, agentOfProgram, setAgentCommand } from "./agents.js";
+import { agentOfProgram } from "./agents.js";
+import { agentCommandSet, setAgentCommand } from "./repositoryAgent.js";
 import { branchForTask } from "./tasks.js";
 import { askConfirm, openForm, openMergeDialog, tell, openPullDialog, openResetDialog, openTagDialog } from "./overlays.js";
 import { readJson, writeJson } from "./storage.js";
@@ -711,8 +712,9 @@ export function useGitActions({
       keepDraft(draft, values);
       return;
     }
-    // The worktree runs the agent this repository does, as it was checked for.
-    setAgentCommand(folder, agentCommand(repository));
+    // The worktree runs the agent this repository does, as it was checked for: the
+    // command set for it, if one is, or else the default agent, as this one does.
+    setAgentCommand(folder, agentCommandSet(repository));
     openWorktree(folder, { task });
   }
 

@@ -2,7 +2,8 @@
 import { computed } from "vue";
 import { MessageSquare } from "lucide-vue-next";
 import { reviews } from "../lib/review.js";
-import { agentCommand, agentName } from "../lib/agents.js";
+import { agentName } from "../lib/agents.js";
+import { agentCommand } from "../lib/repositoryAgent.js";
 import AgentIcon from "./AgentIcon.vue";
 import Spinner from "./Spinner.vue";
 

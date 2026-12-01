@@ -60,9 +60,19 @@ export function closeTerminalsOf(path) {
 // --- Agents -----------------------------------------------------------------------
 
 // Which agent a repository's agent tabs run, and what they're called: see agents.js.
-export { AGENTS, agentCommand, agentName, DEFAULT_AGENT_COMMAND, setAgentCommand } from "./agents.js";
+export { AGENTS, agentName } from "./agents.js";
+export {
+  agentCommand,
+  agentCommandSet,
+  checkAgents,
+  defaultAgentCommand,
+  missingAgent,
+  saveAgentCommand,
+  setAgentCommand,
+} from "./repositoryAgent.js";
 import { morePressing } from "./agentStates.js";
-import { AGENTS, agentCommand, agentName, agentNamed, agentOfProgram, programOf, taskCommand } from "./agents.js";
+import { agentName, agentNamed, agentOfProgram, programOf, taskCommand } from "./agents.js";
+import { agentCommand, checkAgents, missingAgent } from "./repositoryAgent.js";
 export { programOf };
 
 /**
@@ -88,17 +98,6 @@ export async function offerInstall(path, agent, { then, repositoryCommand = true
   });
   if (install) openTerminal(path, { input: agent.install });
   return install;
-}
-
-/**
- * The agent `command` runs, among those Recastle knows, when it isn't installed here, or
- * null: installed, or a command that's the shell's to run, such as "cd api && claude"
- * or an alias, which isn't checked.
- */
-export async function missingAgent(command) {
-  const known = AGENTS.find((a) => a.program === programOf(command));
-  if (!known) return null;
-  return (await invoke("program_available", { program: known.program }).catch(() => true)) ? null : known;
 }
 
 // --- Colors -----------------------------------------------------------------------
@@ -308,10 +307,11 @@ export async function sendToAgent(path, text, { wanted = () => true } = {}) {
  * `wanted()` says it's no longer wanted, as its tab's closed while it was looked for.
  */
 export async function startAgentOn(path, task, { wanted = () => true } = {}) {
+  await checkAgents();
+  if (!wanted()) return null;
   const agentCommandHere = agentCommand(path);
   // Not installed, its command would only say "command not found".
-  const missing = await missingAgent(agentCommandHere);
-  if (!wanted()) return null;
+  const missing = missingAgent(agentCommandHere);
   if (missing) return { missing };
   const command = taskCommand(agentCommandHere);
   if (command) {

@@ -34,6 +34,7 @@ import {
   tell,
 } from "./lib/overlays.js";
 import { isMac } from "./lib/platform.js";
+import { checkAgentsUntilChosen } from "./lib/repositoryAgent.js";
 import { inFileEditor, inTextField, useShortcuts } from "./lib/shortcuts.js";
 import { closesFileTab } from "./lib/appMenu.js";
 import { moveTab, showNext, showNumber } from "./lib/tabs.js";
@@ -74,6 +75,9 @@ async function checkGit() {
 }
 
 onMounted(checkGit);
+// Until there's a default agent, which agents are installed is checked as the window
+// opens, so what's named as the agent, as "Send to Codex", is the one that would run.
+onMounted(checkAgentsUntilChosen);
 
 // --- Tabs --------------------------------------------------------------------------
 

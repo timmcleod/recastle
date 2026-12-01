@@ -2,6 +2,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { tell } from "./overlays.js";
 import { settings } from "./settings.js";
+import { noteShellInstead } from "./missingAgentNotice.js";
 
 // terminals.js, with xterm, loads the first time a terminal's wanted.
 const terminals = () => import("./terminals.js");
@@ -27,24 +28,29 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
 
   // Shows the panel, starting a terminal if the repository has none, or with `newTab`,
   // whatever it has, in `folder` inside the repository if given. The first, unless it's
-  // for a folder, is the agent, as Settings has it by default, where it's installed.
+  // for a folder, is the repository's agent, as Settings has it by default, where it's
+  // installed.
   async function show({ newTab = false, folder = "" } = {}) {
     if (!overview.value) return;
     open.value = true;
     const path = overview.value.path;
-    const { agentCommand, missingAgent, openTerminal, tabsFor } = await terminals();
+    const { agentCommand, checkAgents, missingAgent, openTerminal, tabsFor } = await terminals();
     if (gone) return;
     if (!newTab && tabsFor(path).tabs.length) return panel.value?.focus();
+    let insteadOf = null;
     if (!newTab && !folder && settings.terminalStartsAgent) {
-      const command = agentCommand(path);
-      // Not installed, it's a shell: the agent's button says how to install it.
-      const ready = !(await missingAgent(command));
+      // Which are installed, for whether it is, and for the default agent to be chosen.
+      await checkAgents();
       if (gone) return;
       // Opened meanwhile, as by a second press while that was asked, it isn't again.
       if (tabsFor(path).tabs.length || overview.value?.path !== path) return panel.value?.focus();
-      if (ready) return openTerminal(path, { command, kind: "agent" });
+      const command = agentCommand(path);
+      // Not installed, it's a shell, which the panel says why it is (see missingAgentNotice.js).
+      insteadOf = missingAgent(command);
+      if (!insteadOf) return openTerminal(path, { command, kind: "agent" });
     }
-    openTerminal(path, { folder });
+    const shell = openTerminal(path, { folder });
+    if (insteadOf) noteShellInstead(path, shell.key);
   }
 
   // Shows the terminal tab `key` of the repository at `path`, opening the repository
@@ -66,8 +72,9 @@ export function useTerminalPanel({ overview, loadRepository, window, active = ()
   async function agentReady() {
     const path = overview.value?.path;
     if (!path) return false;
-    const { agentCommand, missingAgent, offerInstall } = await terminals();
-    const agent = await missingAgent(agentCommand(path));
+    const { agentCommand, checkAgents, missingAgent, offerInstall } = await terminals();
+    await checkAgents();
+    const agent = missingAgent(agentCommand(path));
     if (!agent) return true;
     if (await offerInstall(path, agent, { then: "start the task again" })) open.value = true;
     return false;

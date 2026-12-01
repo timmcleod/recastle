@@ -5,11 +5,13 @@ import { askConfirm, openForm, openPullDialog, openTagDialog, tell } from "./ove
 import { addDivider, branchOrder, resetOrder } from "./branchOrder.js";
 import { CANCELED } from "./errors.js";
 import { draftFor } from "./drafts.js";
-import { agentCommand, setAgentCommand } from "./agents.js";
+import { agentCommand, agentCommandSet, setAgentCommand } from "./repositoryAgent.js";
 import { useGitActions } from "./gitActions.js";
 
 // The backend answers nothing unless a test says otherwise; github.js asks it as it loads.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => null) }));
+// settings.js, through agents.js, sets the window's theme as it loads.
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }));
 // The dialogs answer as each test says.
 vi.mock("./overlays.js", () => ({
   askConfirm: vi.fn(),
@@ -388,6 +390,13 @@ describe("a new task", () => {
     await actions.newTask();
     expect(agentCommand("/code/recastle-agent-task")).toBe("codex --full-auto");
     setAgentCommand(repo().path, "");
+  });
+
+  test("leaves the worktree on the default where this repository is, so it follows it as agents are installed", async () => {
+    const { actions } = actionsOn({ worktrees: [main] });
+    vi.mocked(openForm).mockResolvedValue({ task: "Anything", name: "agent-task", location: "/code" });
+    await actions.newTask();
+    expect(agentCommandSet("/code/recastle-agent-task")).toBe("");
   });
 
   test("is offered in the + menu and on Worktrees", () => {

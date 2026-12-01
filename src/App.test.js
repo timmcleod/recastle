@@ -92,6 +92,8 @@ beforeEach(() => {
     },
     repo_overview: ({ path }) => structuredClone(repositories[path]),
     working_status: ({ path }) => structuredClone(repositories[path].files),
+    // No agent installed: the panel opens a shell.
+    programs_available: ({ programs }) => programs.map(() => false),
   };
   vi.mocked(invoke).mockClear();
   window.setTitle.mockClear();
@@ -166,6 +168,13 @@ afterEach(async () => {
   // otherwise be there for the next test.
   const { closeTerminalsOf, terminals } = await import("./lib/terminals.js");
   for (const path of Object.keys(terminals)) closeTerminalsOf(path);
+  const { forgetMissingAgents } = await import("./lib/missingAgentNotice.js");
+  forgetMissingAgents();
+  // Nor which agents were installed, and the default chosen from them.
+  const { installedAgents } = await import("./lib/repositoryAgent.js");
+  const { settings } = await import("./lib/settings.js");
+  installedAgents.value = {};
+  settings.defaultAgent = null;
 });
 
 // Starts the window as main.js does, and waits for it to show the repository it opens.
@@ -232,6 +241,66 @@ test("switching repository in a tab neither hides the terminal panel nor shows i
   await settle();
   expect(tabs()).toBe(1);
   expect(hidden()).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("where the agent isn't installed, the panel says why it's a shell, offers to install it, and can be put away", async () => {
+  await start();
+  const notice = () => showing().querySelector(".agent-missing");
+  await until(() => !!notice());
+  expect(notice().textContent).toContain("Claude Code isn't installed yet. Would you like to install it?");
+
+  [...notice().querySelectorAll("button")].find((b) => b.textContent === "Install…").click();
+  await until(confirmShown);
+  expect(shown("Claude Code Isn't Installed")).toBe(true);
+  const { closeConfirm } = await import("./lib/overlays.js");
+  closeConfirm(false);
+
+  [...notice().querySelectorAll("button")].find((b) => b.textContent === "Not Now").click();
+  await until(() => !notice());
+  // Nor in another repository whose panel opens a shell in place of the agent, this
+  // time Recastle's running.
+  await switchTo("other");
+  showing().querySelector(".terminal-tabs [title^='Hide']").click();
+  press("'", { code: "Quote" });
+  await until(() => showing().querySelectorAll(".terminal-tabs .pane-tab").length === 1);
+  await settle();
+  expect(notice()).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test("with no agent installed, the notice names the default agent, as it's changed in Settings", async () => {
+  const { settings } = await import("./lib/settings.js");
+  settings.defaultAgent = "codex";
+  await start();
+  const notice = () => showing().querySelector(".agent-missing")?.textContent ?? "";
+  await until(() => notice().includes("Codex CLI isn't installed yet."));
+  settings.defaultAgent = "gemini";
+  await until(() => notice().includes("Gemini CLI isn't installed yet."));
+  settings.defaultAgent = "claude";
+  await until(() => notice().includes("Claude Code isn't installed yet."));
+  expect(errors).toEqual([]);
+});
+
+test("with only Codex installed, the panel opens on it, not on a shell asking to install Claude Code", async () => {
+  answers.programs_available = ({ programs }) => programs.map((program) => program === "codex");
+  await start();
+  const tabs = () => [...showing().querySelectorAll(".terminal-tabs .pane-tab")].map((tab) => tab.textContent.trim());
+  await until(() => tabs().length === 1);
+  expect(tabs()).toEqual(["Codex"]);
+  expect(showing().querySelector(".terminal-tabs .agent-button").textContent.trim()).toBe("Codex");
+  await settle();
+  expect(showing().querySelector(".agent-missing")).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test("once the agent's found installed, as the ⋯ menu checks again, the panel no longer says it isn't", async () => {
+  await start();
+  const notice = () => showing().querySelector(".agent-missing");
+  await until(() => !!notice());
+  answers.programs_available = ({ programs }) => programs.map(() => true);
+  showing().querySelector(".terminal-tabs [title='More']").click();
+  await until(() => !notice());
   expect(errors).toEqual([]);
 });
 
@@ -655,7 +724,7 @@ test("with git missing, the tabs the window had are kept for when it's found", a
 
 test("a tab closed while it opens starts no agent on its task", async () => {
   // The agent's there to start, so only the tab's being closed stops it.
-  answers.program_available = true;
+  answers.programs_available = ({ programs }) => programs.map(() => true);
   let opened;
   answers.repo_overview = ({ path }) => new Promise((resolve) => (opened = () => resolve(structuredClone(repositories[path]))));
   const { loadStore } = await import("./lib/storage.js");

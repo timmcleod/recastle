@@ -3,6 +3,8 @@ import { createApp, h, nextTick } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SettingsView from "./SettingsView.vue";
+import { agentCommand, setAgentCommand } from "../lib/repositoryAgent.js";
+import { settings } from "../lib/settings.js";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (command) => (command === "about_recastle" ? { copyright: "Copyright © 2026 Tim McLeod", license: "MIT" } : null)),
@@ -66,4 +68,17 @@ test("ends with the copyright and license, as the system's About panel had them"
   expect(colophon.textContent).toContain("Copyright © 2026 Tim McLeod");
   [...colophon.querySelectorAll("button")].find((b) => b.textContent === "MIT License").click();
   expect(openUrl).toHaveBeenCalledWith("https://github.com/timmcleod/recastle/blob/main/LICENSE");
+});
+
+test("the default agent is chosen there, for repositories without an agent command of their own", async () => {
+  settings.defaultAgent = null;
+  setAgentCommand("/code/api", "cd api && codex");
+  mount({ standalone: true });
+  await nextTick();
+  const button = (text) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+  button("Gemini CLI").click();
+  expect(agentCommand("/code/recastle")).toBe("gemini");
+  expect(agentCommand("/code/api")).toBe("cd api && codex");
+  setAgentCommand("/code/api", "");
+  settings.defaultAgent = null;
 });
