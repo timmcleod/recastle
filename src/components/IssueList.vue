@@ -15,7 +15,7 @@ import {
 } from "lucide-vue-next";
 import { githubAccount, signInWithToken } from "../lib/github.js";
 import { issueFilters } from "../lib/issues.js";
-import { openMenu } from "../lib/overlays.js";
+import { below, openMenu } from "../lib/overlays.js";
 import { formatAgo, textColorOn } from "../lib/format.js";
 import IssueError from "./IssueError.vue";
 import NewIssueDialog from "./NewIssueDialog.vue";
@@ -195,11 +195,6 @@ const canLoadMore = computed(() => issues.value && issues.value.length < Math.mi
 // --- Filter menus -----------------------------------------------------------------
 
 const choices = () => issueFilters(props.repo);
-
-const below = (event) => {
-  const rect = event.currentTarget.getBoundingClientRect();
-  return { clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} };
-};
 
 async function labelMenu(event) {
   const at = below(event);

@@ -16,6 +16,7 @@ import {
   Settings,
   X,
 } from "lucide-vue-next";
+import { below } from "../lib/overlays.js";
 import { OLDER_TAGS, sidebarSections } from "../lib/sidebarRows.js";
 import Spinner from "./Spinner.vue";
 import { commandKey, isMac, shortcut } from "../lib/platform.js";
@@ -62,12 +63,6 @@ const emit = defineEmits([
   "add-menu",
   "recent-menu",
 ]);
-
-// Where to open a menu so it drops down from the button that was clicked.
-function below(event) {
-  const rect = event.currentTarget.getBoundingClientRect();
-  return { clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} };
-}
 
 const filter = ref("");
 const collapsedSections = reactive(new Set());

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleX, GitMerge, GitPullRequestDraft } from "lucide-vue-next";
-import { openMenu } from "../lib/overlays.js";
+import { below, openMenu } from "../lib/overlays.js";
 import { readJson, writeJson } from "../lib/storage.js";
 import IssueError from "./IssueError.vue";
 import Spinner from "./Spinner.vue";
@@ -122,9 +122,8 @@ const canMerge = computed(() => !!state.value?.can_merge && !!verdict.value?.ok 
 const offersDelete = computed(() => !!state.value && !state.value.deletes_branch && !!state.value.head_repo);
 
 function methodMenu(event) {
-  const rect = event.currentTarget.getBoundingClientRect();
   openMenu(
-    { clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} },
+    below(event),
     state.value.methods.map((m) => ({
       label: METHODS[m].label,
       detail: METHODS[m].detail,
@@ -290,7 +289,7 @@ async function markReady() {
 }
 
 .good {
-  color: #1a7f37;
+  color: var(--passed);
 }
 
 .bad {
@@ -298,15 +297,7 @@ async function markReady() {
 }
 
 .waiting {
-  color: #9a6700;
-}
-
-:root[data-theme="dark"] .good {
-  color: #3fb950;
-}
-
-:root[data-theme="dark"] .waiting {
-  color: #d29922;
+  color: var(--running);
 }
 
 .link-button {

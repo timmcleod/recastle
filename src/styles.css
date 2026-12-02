@@ -43,6 +43,9 @@
      enough to read as text on the dark page, and too light for white on it. */
   --accent-fill: var(--accent);
   --danger: #d4342c;
+  /* Checks on GitHub that passed, and that are still running, in GitHub's colors. */
+  --passed: #1a7f37;
+  --running: #9a6700;
 
   --text-primary: #262626;
   --text-secondary: #555;
@@ -122,6 +125,8 @@
   --accent-steady: #4f9bf8;
   --accent-fill: #2672d6;
   --danger: #ff6b61;
+  --passed: #3fb950;
+  --running: #d29922;
 
   --text-primary: #e8edf5;
   --text-secondary: #b1bccd;

@@ -46,14 +46,21 @@ export const contextMenu = shallowRef(null);
 
 /**
  * Shows a menu at the pointer. items: [{ label, action, disabled, danger, detail,
- * checked, filterable }] or { separator: true }. `detail` is a second, smaller line;
- * `checked` puts a tick beside the item. A { filter: placeholder, empty } item is a
+ * checked, icon, filterable }] or { separator: true }. `detail` is a second, smaller
+ * line; `checked` puts a tick beside the item, and `icon`, { component, color }, an
+ * icon in its place, as a check's state is shown. A { filter: placeholder, empty } item is a
  * field, focused as the menu opens, that narrows the `filterable` items to those
  * matching what's typed; `empty` is shown when none do.
  */
 export function openMenu(event, items) {
   event.preventDefault();
   contextMenu.value = { x: event.clientX, y: event.clientY, items: items.filter(Boolean) };
+}
+
+/** Where to open a menu so it drops down from the button clicked, as `event` says, rather than at the pointer: from the keyboard, there's none. */
+export function below(event) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  return { clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} };
 }
 
 export function closeMenu() {

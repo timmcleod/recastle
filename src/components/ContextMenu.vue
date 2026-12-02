@@ -115,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           :class="{
             danger: item.danger,
             detailed: item.detail,
-            checkable: menu.items.some((i) => i.checked),
+            checkable: menu.items.some((i) => i.checked || i.icon),
             active: shown.indexOf(item) === active,
           }"
           role="menuitem"
@@ -123,6 +123,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           @click="choose(item)"
         >
           <Check v-if="item.checked" :size="14" class="check" />
+          <component :is="item.icon.component" v-else-if="item.icon" :size="14" class="check" :style="{ '--icon-color': item.icon.color }" />
           <span class="label">{{ item.label }}</span>
           <span v-if="item.detail" class="detail">{{ item.detail }}</span>
         </button>
@@ -192,6 +193,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   position: absolute;
   top: 7px;
   left: 8px;
+  color: var(--icon-color, inherit);
+}
+
+/* On the accent, an icon's in white with the text, its color unreadable there. */
+.item.active:not(:disabled) .check {
+  color: inherit;
 }
 
 .label,

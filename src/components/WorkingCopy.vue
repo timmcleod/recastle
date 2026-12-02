@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ChevronRight, CircleCheck, Folder, SlidersHorizontal, Undo2, X } from "lucide-vue-next";
 import { confirmDiscard } from "../lib/confirm.js";
 import { CANCELED, NO_IDENTITY, errorDetail, isError } from "../lib/errors.js";
-import { askConfirm, openForm, openMenu, tell } from "../lib/overlays.js";
+import { askConfirm, below, openForm, openMenu, tell } from "../lib/overlays.js";
 import { commandKey, fileManager, isMac, shortcut } from "../lib/platform.js";
 import { useIssueSuggestions } from "../lib/issueSuggestions.js";
 import IssueSuggestions from "./IssueSuggestions.vue";
@@ -341,8 +341,7 @@ onBeforeUnmount(onSavedElsewhere((key, value) => key === TREE_KEY && (asTree.val
 const closed = reactive(new Set());
 
 function viewMenu(event) {
-  const rect = event.currentTarget.getBoundingClientRect();
-  openMenu({ clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} }, [
+  openMenu(below(event), [
     { label: "View as Tree", checked: asTree.value, action: () => (asTree.value = true) },
     { label: "View as List", checked: !asTree.value, action: () => (asTree.value = false) },
   ]);

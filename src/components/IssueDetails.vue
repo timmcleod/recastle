@@ -26,7 +26,7 @@ import {
 import { formatAgo, textColorOn } from "../lib/format.js";
 import { githubAccount } from "../lib/github.js";
 import { issueFilters } from "../lib/issues.js";
-import { askConfirm, openForm, openMenu } from "../lib/overlays.js";
+import { askConfirm, below, openForm, openMenu } from "../lib/overlays.js";
 import IssueError from "./IssueError.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import PullMergeBox from "./PullMergeBox.vue";
@@ -189,11 +189,6 @@ async function editTitle() {
   });
   if (values && values.title.trim() !== shown.value.title) update({ title: values.title.trim() });
 }
-
-const below = (event) => {
-  const rect = event.currentTarget.getBoundingClientRect();
-  return { clientX: rect.left, clientY: rect.bottom + 4, preventDefault() {} };
-};
 
 // Each pick adds or removes just that label or person, leaving whatever others
 // changed on GitHub meanwhile.
