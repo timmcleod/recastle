@@ -47,6 +47,9 @@ pub struct LocalBranch {
     worktree: Option<String>,
     /// The commit it's at, so the page can tell when it moves (see lost.rs).
     tip: Option<String>,
+    /// The commit its upstream's at, as last fetched or pushed: whose checks on GitHub
+    /// the toolbar shows (see pushChecks.js).
+    upstream_tip: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -176,9 +179,11 @@ fn read_local_branches(repo: &Repository) -> Result<Vec<LocalBranch>, git2::Erro
         };
 
         let mut upstream_name = None;
+        let mut upstream_tip = None;
         let (mut ahead, mut behind) = (0, 0);
         if let Ok(upstream) = branch.upstream() {
             upstream_name = upstream.name()?.map(str::to_string);
+            upstream_tip = upstream.get().target().map(|oid| oid.to_string());
             if let (Some(local), Some(remote)) = (branch.get().target(), upstream.get().target()) {
                 (ahead, behind) = repo.graph_ahead_behind(local, remote)?;
             }
@@ -192,6 +197,7 @@ fn read_local_branches(repo: &Repository) -> Result<Vec<LocalBranch>, git2::Erro
             behind,
             worktree: None,
             tip: branch.get().target().map(|oid| oid.to_string()),
+            upstream_tip,
         });
     }
 

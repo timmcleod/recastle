@@ -36,6 +36,7 @@ import Spinner from "./Spinner.vue";
 import StashList from "./StashList.vue";
 import HistoryList from "./HistoryList.vue";
 import OperationBanner from "./OperationBanner.vue";
+import PushChecks from "./PushChecks.vue";
 import FolderGoneBanner from "./FolderGoneBanner.vue";
 import CopyText from "./CopyText.vue";
 import SearchHint from "./SearchHint.vue";
@@ -76,6 +77,7 @@ import { provideActive } from "../lib/activeWorkspace.js";
 import { dragEdge } from "../lib/resize.js";
 import { inFileEditor, inTextField, useShortcuts } from "../lib/shortcuts.js";
 import { useTerminalPanel } from "../lib/terminalPanel.js";
+import { usePushChecks } from "../lib/pushChecks.js";
 import { useRepository } from "../lib/repository.js";
 import { useAppMenu } from "../lib/appMenu.js";
 import { useGitRun } from "../lib/gitRun.js";
@@ -595,6 +597,10 @@ const {
 // The current branch, for the toolbar's Pull and Push buttons: where they go, and how far
 // behind or ahead it is.
 const headBranch = computed(() => overview.value?.branches.find((b) => b.is_head) ?? null);
+
+// How the checks on its last push are going, on GitHub, for the mark beside it in the
+// toolbar (see pushChecks.js): kept here, not in the mark, which other views hide.
+const pushChecks = usePushChecks({ overview, active, signedIn: () => !!githubAccount.value });
 
 // Running git operations, one at a time, each shown in the status card: see gitRun.js.
 // What's passed in here is used only once an operation runs, so it's looked up then:
@@ -1533,7 +1539,10 @@ const breadcrumb = computed(() => {
         </div>
         <div class="repo-title">
           <div class="repo-name">{{ overview.name }}</div>
-          <div class="repo-subtitle">{{ subtitle }}</div>
+          <div class="repo-subtitle">
+            <span class="repo-subtitle-text">{{ subtitle }}</span>
+            <PushChecks v-if="!isStashes && !isIssues && !isPulls" :shown="pushChecks" />
+          </div>
         </div>
       </header>
 
@@ -2129,8 +2138,15 @@ const breadcrumb = computed(() => {
 }
 
 .repo-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: var(--font-sm);
   color: var(--text-tertiary);
+}
+
+.repo-subtitle-text {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -176,6 +176,9 @@ afterEach(async () => {
   const { settings } = await import("./lib/settings.js");
   installedAgents.value = {};
   settings.defaultAgent = null;
+  // Nor a GitHub account signed in with.
+  const { githubAccount } = await import("./lib/github.js");
+  githubAccount.value = null;
 });
 
 // Starts the window as main.js does, and waits for it to show the repository it opens.
@@ -242,6 +245,42 @@ test("switching repository in a tab neither hides the terminal panel nor shows i
   await settle();
   expect(tabs()).toBe(1);
   expect(hidden()).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("beside the branch, a mark says how the checks on its last push are going, and lists them", async () => {
+  const { githubAccount } = await import("./lib/github.js");
+  githubAccount.value = { login: "o" };
+  repositories[RECASTLE].branches[0].upstream_tip = "pushed";
+  let checks = [
+    { name: "test", state: "failed", url: "https://github.com/o/recastle/runs/1", detail: "Check page, on push" },
+    { name: "test", state: "passed", url: "https://github.com/o/recastle/runs/2", detail: "Check page, on pull request" },
+    { name: "deploy", state: "pending", url: null, detail: null },
+  ];
+  answers.github_commit_checks = ({ sha }) => (sha === "pushed" ? checks : []);
+  await start();
+  const mark = () => showing().querySelector(".push-checks");
+  await until(() => !!mark());
+  expect(mark().title).toBe("1 of 3 checks on origin/main failed");
+
+  // It drops down from the mark, as from the keyboard, with no pointer to open at.
+  mark().getBoundingClientRect = () => ({ left: 300, bottom: 40 });
+  mark().click();
+  await until(() => !!document.querySelector(".menu"));
+  const items = [...document.querySelectorAll(".menu [role=menuitem]")];
+  expect(items.map((item) => item.textContent)).toEqual(["testCheck page, on push", "deploy", "testCheck page, on pull request", "Open on GitHub"]);
+  // Each in its state's color, the one running with nowhere to go not chosen.
+  const colors = items.slice(0, 3).map((item) => item.querySelector(".check").style.getPropertyValue("--icon-color"));
+  expect(colors).toEqual(["var(--danger)", "var(--text-tertiary)", "var(--passed)"]);
+  expect(items[1].disabled).toBe(true);
+  expect(document.querySelector(".menu").style.top).toBe("44px");
+  const { closeMenu } = await import("./lib/overlays.js");
+  closeMenu();
+
+  // Re-run, as on GitHub, it's found running as the window's come back to.
+  checks = [{ name: "test", state: "pending", url: null, detail: null }];
+  globalThis.dispatchEvent(new Event("focus"));
+  await until(() => mark()?.title === "The check on origin/main is still running");
   expect(errors).toEqual([]);
 });
 

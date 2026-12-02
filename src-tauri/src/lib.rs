@@ -180,6 +180,7 @@ pub fn run() {
             pulls::branch_commit_messages,
             pulls::pull_request_template,
             pulls::github_merge_state,
+            pulls::github_commit_checks,
             pulls::pull_changes,
             pulls::github_merge_pull,
             pulls::github_ready_for_review,
