@@ -27,9 +27,11 @@ import { formatAgo, textColorOn } from "../lib/format.js";
 import { githubAccount } from "../lib/github.js";
 import { issueFilters } from "../lib/issues.js";
 import { askConfirm, below, openForm, openMenu } from "../lib/overlays.js";
+import { useReactions } from "../lib/reactions.js";
 import IssueError from "./IssueError.vue";
 import MarkdownEditor from "./MarkdownEditor.vue";
 import PullMergeBox from "./PullMergeBox.vue";
+import Reactions from "./Reactions.vue";
 import Spinner from "./Spinner.vue";
 
 // One issue: its title, state, labels and assignees, then its description and
@@ -72,8 +74,12 @@ const editing = ref(null);
 
 const where = () => ({ owner: props.repo.owner, repo: props.repo.repo });
 
+// Each post's reactions, read beside the conversation, and changed from it.
+const reactions = useReactions();
+
 async function load() {
   const seq = ++loadSeq;
+  reactions.load({ ...where(), number: props.issue.number });
   try {
     const result = await invoke("github_issue", { ...where(), number: props.issue.number });
     if (seq !== loadSeq) return;
@@ -96,6 +102,7 @@ watch(
   (key, previous) => {
     keepEdit(previous);
     thread.value = null;
+    reactions.clear();
     error.value = "";
     actionError.value = "";
     draft.value = drafts.get(key) ?? "";
@@ -307,6 +314,12 @@ async function deleteComment(post) {
   });
 }
 
+// A refusal's said only while its issue's shown: toggle says nothing of another's.
+async function react(post, content) {
+  const error = await reactions.toggle(post, content, me.value);
+  if (error) actionError.value = error;
+}
+
 function postMenu(event, post) {
   openMenu(below(event), [
     { label: "Edit", action: () => startEditing(post) },
@@ -457,6 +470,12 @@ function onClick(event) {
         <!-- GitHub's rendering, which it sanitizes as it does on its own pages. -->
         <div v-else-if="post.body_html" class="markdown selectable" v-html="post.body_html" />
         <p v-else class="markdown dim"><em>No description provided.</em></p>
+        <Reactions
+          v-if="reactions.thread.value && editing?.id !== post.id"
+          :reactions="reactions.of(post)"
+          :me="me"
+          @toggle="react(post, $event)"
+        />
       </article>
 
       <PullMergeBox

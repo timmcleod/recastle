@@ -22,6 +22,9 @@ pub struct Label {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Issue {
     number: u64,
+    /// Its id in GitHub's GraphQL API, which reactions are given to (see reactions.rs).
+    #[serde(default)]
+    node_id: String,
     title: String,
     /// "open" or "closed".
     state: String,
@@ -157,6 +160,9 @@ pub(crate) fn encode(text: &str) -> String {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Comment {
     id: u64,
+    /// Its id in GitHub's GraphQL API, which reactions are given to (see reactions.rs).
+    #[serde(default)]
+    node_id: String,
     user: Option<Person>,
     body_html: Option<String>,
     #[serde(default)]
@@ -407,7 +413,7 @@ pub const TOKEN_HELP: &str = "TOKEN: ";
 
 /// GitHub's refusals about issues in plain words. Those about the token start with
 /// TOKEN_HELP, so the Issues view can offer a way to change it.
-fn plain(error: String) -> String {
+pub(crate) fn plain(error: String) -> String {
     let error = crate::github::in_moved_repo(error);
     if error.contains("Resource not accessible by personal access token") {
         format!(

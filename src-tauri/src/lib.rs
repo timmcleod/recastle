@@ -26,6 +26,7 @@ mod open;
 mod per_repo;
 mod pulls;
 mod quit;
+mod reactions;
 mod rebase;
 mod remote;
 mod reopen;
@@ -181,6 +182,8 @@ pub fn run() {
             pulls::pull_request_template,
             pulls::github_merge_state,
             pulls::github_commit_checks,
+            reactions::github_reactions,
+            reactions::github_react,
             pulls::pull_changes,
             pulls::github_merge_pull,
             pulls::github_ready_for_review,
