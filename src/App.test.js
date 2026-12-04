@@ -40,9 +40,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => null }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: async () => {} }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: async () => null }));
 vi.mock("@tauri-apps/plugin-notification", () => ({
-  isPermissionGranted: async () => false,
   onAction: async () => () => {},
-  requestPermission: async () => "denied",
   sendNotification: () => {},
 }));
 

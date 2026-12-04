@@ -9,11 +9,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import "@xterm/xterm/css/xterm.css";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { isPermissionGranted, onAction, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
 import { isMac } from "./platform.js";
 import { askConfirm } from "./overlays.js";
 import { settings } from "./settings.js";
 import { OSC, SUPPORTED_REPLY, applyReport, describe, dropRunning, parseReport, summarize } from "./programStatus.js";
+import { notificationPermission } from "./notificationPermission.js";
 import { noteReports, stopWaiting } from "./unreported.js";
 
 // The terminals in the panel below the history, by repository: each tab is the user's
@@ -798,8 +799,11 @@ function endedRunning(tab) {
 // What the tab shows of a record.
 const statusOf = (record) => record && { state: record.state, kind: record.kind ?? null, msg: record.msg ?? null };
 
-// Asked for once, the first time there's something to say.
-let allowed = null;
+// Asked the first time there's something to say (see notificationPermission.js). On
+// macOS, not before Recastle knows it runs from its app bundle: asked from `tauri dev`,
+// the notification center brings the process down (see notify.rs). The plugin's own
+// asking says yes, without asking, on every desktop.
+const mayNotify = notificationPermission(() => invoke("can_notify"));
 
 async function notify(path, tab, record) {
   const now = Date.now();
@@ -813,15 +817,14 @@ async function notify(path, tab, record) {
   if (!text) return;
   const body = text.body || tab.title;
   // In a Recastle window, which may be another, it's a notice there that can bring the tab
-  // forward. macOS wouldn't show the system's while Recastle is in front, anyway.
+  // forward, rather than the system's, which macOS would show over it too.
   const notice = { path, key: tab.key, state: record.state, title: text.title, body };
-  if (await invoke("show_notice", { notice }).catch(() => false)) return;
-  // On macOS, not before Recastle knows it runs from its app bundle: asked from `tauri dev`,
-  // the notification center brings the process down.
-  allowed ??= invoke("can_notify")
-    .then((can) => can && isPermissionGranted().then((granted) => granted || requestPermission().then((answer) => answer === "granted")))
-    .catch(() => false);
-  if (!(await allowed)) return;
+  const inRecastle = () => invoke("show_notice", { notice }).catch(() => false);
+  if (await inRecastle()) return;
+  const may = await mayNotify();
+  if (!may) return;
+  // Asked, it may have waited on the user's answer, as they came back to Recastle.
+  if (may === "asked" && (await inRecastle())) return;
   // On Linux, Recastle sends it itself, to raise the window with the token the desktop
   // gives with a click (see notify.rs).
   if (!isMac && (await invoke("notify_tab", { title: text.title, body: plain(body), path, key: tab.key }).then(() => true, () => false))) return;

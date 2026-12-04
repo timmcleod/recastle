@@ -8,16 +8,20 @@
 
 /// Whether Recastle can show the system's notifications. On macOS that needs Recastle to run
 /// from its app bundle: the notification center throws, and the process aborts, when
-/// asked from a bare executable, as `tauri dev` runs.
+/// asked from a bare executable, as `tauri dev` runs. And it needs the user's
+/// permission, asked for here: macOS asks them the first time, then answers as they did, or as
+/// they've set since in System Settings. Without asking, it drops every notification
+/// without a word, and neither the notification plugin nor its backend asks.
 #[tauri::command]
-pub fn can_notify() -> bool {
+pub async fn can_notify() -> bool {
     #[cfg(target_os = "macos")]
     {
         // …/Recastle.app/Contents/MacOS/recastle
-        std::env::current_exe()
+        let bundled = std::env::current_exe()
             .ok()
             .and_then(|exe| exe.ancestors().nth(3).map(|app| app.extension().is_some_and(|e| e == "app")))
-            .unwrap_or(false)
+            .unwrap_or(false);
+        bundled && notify_rust::request_auth().await.unwrap_or(false)
     }
     #[cfg(not(target_os = "macos"))]
     true
