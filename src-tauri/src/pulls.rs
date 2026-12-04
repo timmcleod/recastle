@@ -2,7 +2,7 @@
 //! started from the branch's commits or the repository's template.
 
 use crate::cli::Running;
-use crate::github::{Method, api, api_get, blocking, token};
+use crate::github::{Method, api, api_get, blocking, graphql, token};
 use crate::history::FoundCommit;
 use crate::per_repo::PerRepo;
 use crate::issues::{TOKEN_HELP, encode};
@@ -130,6 +130,8 @@ pub struct Checks {
     passed: usize,
     failed: usize,
     pending: usize,
+    /// Stopped before they finished, as by a newer push: neither passed nor failed.
+    canceled: usize,
 }
 
 #[derive(Deserialize)]
@@ -204,11 +206,18 @@ struct CheckRuns {
 
 #[derive(Deserialize)]
 struct CheckRun {
+    id: u64,
     name: String,
     status: String,
     conclusion: Option<String>,
     html_url: Option<String>,
     check_suite: Option<CheckSuite>,
+    app: Option<App>,
+}
+
+#[derive(Deserialize)]
+struct App {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -242,15 +251,14 @@ struct WorkflowRun {
 }
 
 /// One of a commit's checks: a check run, as a GitHub Actions job is, or a status a
-/// service set. Its name; "passed", "failed" or "pending"; where to see it, if anywhere;
-/// and, where another has the same name, the workflow it's in and what started it, to
-/// tell them apart.
+/// service set. Its name; "passed", "failed", "pending" or "canceled"; where to see it,
+/// if anywhere; and what it's listed under, if anything (see `run_group`).
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Check {
     name: String,
     state: &'static str,
     url: Option<String>,
-    detail: Option<String>,
+    group: Option<String>,
 }
 
 /// Whether pull request `number` can be merged, how, and with what message.
@@ -342,28 +350,53 @@ fn commit_texts(pull: &Pull, settings: &MergeSettings, messages: &[String]) -> (
 /// How the head commit's checks and statuses stand, or None when they can't all be read.
 fn read_checks(token: &str, owner: &str, repo: &str, sha: &str) -> Option<Checks> {
     let mut checks = Checks::default();
-    for check in read_check_list(token, owner, repo, sha).ok()? {
+    for check in read_check_list(token, owner, repo, sha, false).ok()? {
         match check.state {
             "passed" => checks.passed += 1,
             "failed" => checks.failed += 1,
+            "canceled" => checks.canceled += 1,
             _ => checks.pending += 1,
         }
     }
     Some(checks)
 }
 
-/// Each of the commit's check runs and statuses. An error where either can't be read
-/// in full, rather than fewer: a failure among those left out could show as passed.
-fn read_check_list(token: &str, owner: &str, repo: &str, sha: &str) -> Result<Vec<Check>, String> {
+/// Each of the commit's check runs and statuses, the runs in the order they were
+/// started in, under their workflows where `listing`, else the apps that ran them (see
+/// `run_group`), as is enough to count them. An error where either can't be
+/// read in full, rather than fewer: a failure among those left out could show as passed.
+fn read_check_list(token: &str, owner: &str, repo: &str, sha: &str, listing: bool) -> Result<Vec<Check>, String> {
     let commit = format!("/repos/{owner}/{repo}/commits/{sha}");
-    let runs = read_pages(token, &format!("{commit}/check-runs"), |r: CheckRuns| (r.check_runs, r.total_count))?;
-    let statuses = read_pages(token, &format!("{commit}/status"), |s: CombinedStatus| (s.statuses, s.total_count))?;
-    let workflows = if has_duplicate_names(&runs) { read_workflows(token, owner, repo, sha) } else { HashMap::new() };
-    let runs = runs.into_iter().map(|run| {
-        let detail = run.check_suite.as_ref().and_then(|suite| workflows.get(&suite.id)).cloned();
-        Check { detail, ..run_check(run) }
+    // All at once, as each is a request to GitHub, and the list waits for them.
+    let (runs, statuses, workflows) = std::thread::scope(|scope| {
+        let statuses = scope.spawn(|| read_pages(token, &format!("{commit}/status"), |s: CombinedStatus| (s.statuses, s.total_count)));
+        let workflows = scope.spawn(|| if listing { read_workflows(token, owner, repo, sha) } else { HashMap::new() });
+        let runs = read_pages(token, &format!("{commit}/check-runs"), |r: CheckRuns| (r.check_runs, r.total_count));
+        let statuses = statuses.join().unwrap_or_else(|_| Err("Couldn't read the commit's statuses.".to_string()));
+        (runs, statuses, workflows.join().unwrap_or_default())
     });
-    Ok(runs.chain(statuses.into_iter().map(status_check)).collect())
+    let (runs, statuses) = (runs?, statuses?);
+    Ok(listed_runs(runs, &workflows).into_iter().chain(statuses.into_iter().map(status_check)).collect())
+}
+
+/// Check runs `runs` in the order GitHub made them, which is the order their workflows
+/// started them in, as a release's build before its publishing, each under its workflow,
+/// from `workflows` by check suite.
+fn listed_runs(mut runs: Vec<CheckRun>, workflows: &HashMap<u64, String>) -> Vec<Check> {
+    runs.sort_by_key(|run| run.id);
+    runs.into_iter()
+        .map(|run| {
+            let group = run_group(&run, workflows);
+            Check { group, ..run_check(run) }
+        })
+        .collect()
+}
+
+/// What a check run's listed under: its workflow, or where that couldn't be read, or it
+/// isn't from one, the app that ran it, as "GitHub Actions" or a service's name.
+fn run_group(run: &CheckRun, workflows: &HashMap<u64, String>) -> Option<String> {
+    let workflow = run.check_suite.as_ref().and_then(|suite| workflows.get(&suite.id));
+    workflow.cloned().or_else(|| run.app.as_ref().map(|app| app.name.clone()))
 }
 
 // The most pages of a hundred read of a commit's check runs, or statuses: past that,
@@ -385,36 +418,34 @@ fn read_pages<P: serde::de::DeserializeOwned, T>(token: &str, path: &str, items:
     Err("The commit has too many checks to show.".to_string())
 }
 
-/// Whether two check runs share a name, as a workflow's jobs do when it runs for both a
-/// push and a pull request.
-fn has_duplicate_names(runs: &[CheckRun]) -> bool {
-    let mut names = std::collections::HashSet::new();
-    runs.iter().any(|run| !names.insert(&run.name))
-}
-
-/// The workflows run on the commit, by their check suites: what they're called and what
-/// started them, as "Check page, on pull request". None, where they can't be read.
+/// The workflows run on the commit, by their check suites, as their jobs are listed
+/// under (see `workflow_group`). None, where they can't be read.
 fn read_workflows(token: &str, owner: &str, repo: &str, sha: &str) -> HashMap<u64, String> {
     let path = format!("/repos/{owner}/{repo}/actions/runs?head_sha={sha}&per_page=100");
     let runs: WorkflowRuns = api_get(token, &path).unwrap_or(WorkflowRuns { workflow_runs: Vec::new() });
-    runs.workflow_runs.into_iter().map(|run| (run.check_suite_id, workflow_detail(&run))).collect()
+    runs.workflow_runs.into_iter().map(|run| (run.check_suite_id, workflow_group(&run))).collect()
 }
 
-fn workflow_detail(run: &WorkflowRun) -> String {
-    let started = format!("on {}", run.event.replace('_', " "));
-    match &run.name {
-        Some(name) => format!("{name}, {started}"),
-        None => started,
+/// A workflow by its name, and what started it where that wasn't a push, as most on a
+/// pushed commit were: "Release", "Check page, on pull request".
+fn workflow_group(run: &WorkflowRun) -> String {
+    let name = run.name.as_deref().unwrap_or("Workflow");
+    match run.event.as_str() {
+        "push" => name.to_string(),
+        event => format!("{name}, on {}", event.replace('_', " ")),
     }
 }
 
 fn run_check(run: CheckRun) -> Check {
     let state = match (run.status.as_str(), run.conclusion.as_deref()) {
         ("completed", Some("success" | "neutral" | "skipped")) => "passed",
+        // Stopped, as by a newer push to the branch where its workflow cancels the run
+        // before, or left unfinished for two weeks: never finished, so neither.
+        ("completed", Some("cancelled" | "stale")) => "canceled",
         ("completed", _) => "failed",
         _ => "pending",
     };
-    Check { name: run.name, state, url: run.html_url, detail: None }
+    Check { name: run.name, state, url: run.html_url, group: None }
 }
 
 fn status_check(status: Status) -> Check {
@@ -423,7 +454,7 @@ fn status_check(status: Status) -> Check {
         "pending" => "pending",
         _ => "failed",
     };
-    Check { name: status.context, state, url: status.target_url, detail: None }
+    Check { name: status.context, state, url: status.target_url, group: None }
 }
 
 /// The checks on commit `sha` in GitHub repository `owner`/`repo`, as run on a push:
@@ -432,7 +463,137 @@ fn status_check(status: Status) -> Check {
 #[tauri::command]
 pub async fn github_commit_checks(owner: String, repo: String, sha: String) -> Result<Vec<Check>, String> {
     let token = token()?;
-    blocking(move || read_check_list(&token, &owner, &repo, &sha)).await
+    blocking(move || read_check_list(&token, &owner, &repo, &sha, true)).await
+}
+
+#[derive(Deserialize)]
+struct CommitsData {
+    repository: Option<HashMap<String, Option<CommitNode>>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CommitNode {
+    status_check_rollup: Option<Rollup>,
+}
+
+#[derive(Deserialize)]
+struct Rollup {
+    state: String,
+    contexts: Option<Contexts>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct Contexts {
+    total_count: usize,
+    nodes: Vec<Context>,
+}
+
+/// One of a commit's checks as GitHub's combined result lists it: a check run's status
+/// and conclusion, or a status's state.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Context {
+    status: Option<String>,
+    conclusion: Option<String>,
+    state: Option<String>,
+}
+
+// The most commits asked about at once.
+const COMMITS_AT_ONCE: usize = 100;
+
+/// How the checks on each of commits `shas` stand together, in GitHub repository
+/// `owner`/`repo`, as the history shows beside them: "passed", "failed", "pending" or
+/// "canceled", by commit. Left out where it has none, as most commits in a push but its
+/// last don't, or GitHub doesn't have it, as one not pushed. At most a hundred, in one
+/// request, and another for those GitHub says failed, which it says of canceled ones
+/// too, for which really did.
+#[tauri::command]
+pub async fn github_commits_checks(owner: String, repo: String, shas: Vec<String>) -> Result<HashMap<String, &'static str>, String> {
+    let token = token()?;
+    blocking(move || {
+        let shas: Vec<String> = shas.into_iter().filter(|sha| is_commit_id(sha)).take(COMMITS_AT_ONCE).collect();
+        let mut states: HashMap<String, &'static str> = read_rollups(&token, &owner, &repo, &shas, "state")?
+            .into_iter()
+            .map(|(sha, rollup)| (sha, rollup_state(&rollup.state)))
+            .collect();
+        let failed: Vec<String> = states.iter().filter(|(_, state)| **state == "failed").map(|(sha, _)| sha.clone()).collect();
+        if !failed.is_empty() {
+            let each = "state contexts(first: 100) { totalCount nodes { ... on CheckRun { status conclusion } ... on StatusContext { state } } }";
+            // Unread, they're left as failed, as GitHub says.
+            for (sha, rollup) in read_rollups(&token, &owner, &repo, &failed, each).unwrap_or_default() {
+                states.insert(sha, failed_state(&rollup.contexts.unwrap_or_default()));
+            }
+        }
+        Ok(states)
+    })
+    .await
+}
+
+/// Whether `id` is a commit's full id: nothing else is written into a query.
+fn is_commit_id(id: &str) -> bool {
+    id.len() == 40 && id.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Each of commits `shas`' combined result, by commit, with `fields` of it: those
+/// GitHub has, with checks. Written into the query, as there's no asking for a list of
+/// objects by their ids.
+fn read_rollups(token: &str, owner: &str, repo: &str, shas: &[String], fields: &str) -> Result<Vec<(String, Rollup)>, String> {
+    if shas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let asked: String = shas
+        .iter()
+        .enumerate()
+        .map(|(i, sha)| format!(r#"c{i}: object(oid: "{sha}") {{ ... on Commit {{ statusCheckRollup {{ {fields} }} }} }} "#))
+        .collect();
+    let query = format!("query($owner: String!, $repo: String!) {{ repository(owner: $owner, name: $repo) {{ {asked}}} }}");
+    let data: CommitsData = graphql(token, &query, serde_json::json!({ "owner": owner, "repo": repo }))?;
+    let mut found = data.repository.unwrap_or_default();
+    Ok(shas
+        .iter()
+        .enumerate()
+        .filter_map(|(i, sha)| Some((sha.clone(), found.remove(&format!("c{i}"))??.status_check_rollup?)))
+        .collect())
+}
+
+/// GitHub's word for how a commit's checks stand together, as passed, failed or pending.
+fn rollup_state(state: &str) -> &'static str {
+    match state {
+        "SUCCESS" => "passed",
+        "PENDING" | "EXPECTED" => "pending",
+        _ => "failed",
+    }
+}
+
+/// How the checks of a commit GitHub says failed stand together, by each, as
+/// `summarize` in checks.js has them: "failed" where any did; else "pending" while any
+/// run, as GitHub says failed already of one canceled with another still running; else
+/// "canceled" where some were, as a newer push cancels them, which GitHub counts as
+/// failing. Else, or with more than were read, "failed", as GitHub says.
+fn failed_state(contexts: &Contexts) -> &'static str {
+    let checks = &contexts.nodes;
+    if contexts.total_count > checks.len() {
+        return "failed";
+    }
+    let failed = checks.iter().any(|c| match (c.conclusion.as_deref(), c.state.as_deref()) {
+        (Some(conclusion), _) => !matches!(conclusion, "SUCCESS" | "NEUTRAL" | "SKIPPED" | "CANCELLED" | "STALE"),
+        (None, Some(state)) => matches!(state, "FAILURE" | "ERROR"),
+        (None, None) => false,
+    });
+    let running = checks.iter().any(|c| match (c.status.as_deref(), c.state.as_deref()) {
+        (Some(status), _) => status != "COMPLETED",
+        (None, Some(state)) => matches!(state, "PENDING" | "EXPECTED"),
+        (None, None) => false,
+    });
+    let canceled = checks.iter().any(|c| matches!(c.conclusion.as_deref(), Some("CANCELLED" | "STALE")));
+    match (failed, running, canceled) {
+        (true, _, _) => "failed",
+        (_, true, _) => "pending",
+        (_, _, true) => "canceled",
+        _ => "failed",
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -464,29 +625,15 @@ pub async fn github_merge_pull(
     blocking(move || api(&token, Method::Put(Some(fields)), &path).map_err(plain)).await
 }
 
-#[derive(Deserialize)]
-struct GraphQlReply {
-    #[serde(default)]
-    errors: Vec<GraphQlError>,
-}
-
-#[derive(Deserialize)]
-struct GraphQlError {
-    message: String,
-}
-
 /// Marks a draft pull request ready for review. Only GitHub's GraphQL API can.
 #[tauri::command]
 pub async fn github_ready_for_review(node_id: String) -> Result<(), String> {
     let token = token()?;
     let query = "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { clientMutationId } }";
-    let fields = serde_json::json!({ "query": query, "variables": { "id": node_id } });
     blocking(move || {
-        let reply: GraphQlReply = api(&token, Method::Post(fields), "/graphql").map_err(plain)?;
-        match reply.errors.first() {
-            Some(error) => Err(plain(format!("GitHub said: {}", error.message))),
-            None => Ok(()),
-        }
+        graphql::<serde::de::IgnoredAny>(&token, query, serde_json::json!({ "id": node_id }))
+            .map(drop)
+            .map_err(plain)
     })
     .await
 }
@@ -925,16 +1072,19 @@ mod tests {
     }
 
     #[test]
-    fn checks_are_passed_failed_or_pending_as_github_has_them() {
-        let run = |status: &str, conclusion: Option<&str>| {
-            run_check(CheckRun { name: "test".into(), status: status.into(), conclusion: conclusion.map(str::to_string), html_url: None, check_suite: None }).state
+    fn checks_are_passed_failed_pending_or_canceled_as_github_has_them() {
+        let checked = |status: &str, conclusion: Option<&str>| {
+            run_check(CheckRun { conclusion: conclusion.map(str::to_string), ..run(1, status) }).state
         };
-        assert_eq!(run("completed", Some("success")), "passed");
-        assert_eq!(run("completed", Some("skipped")), "passed");
-        assert_eq!(run("completed", Some("failure")), "failed");
-        assert_eq!(run("completed", Some("cancelled")), "failed");
-        assert_eq!(run("in_progress", None), "pending");
-        assert_eq!(run("queued", None), "pending");
+        assert_eq!(checked("completed", Some("success")), "passed");
+        assert_eq!(checked("completed", Some("skipped")), "passed");
+        assert_eq!(checked("completed", Some("failure")), "failed");
+        assert_eq!(checked("completed", Some("timed_out")), "failed");
+        // Stopped, as by a newer push: neither.
+        assert_eq!(checked("completed", Some("cancelled")), "canceled");
+        assert_eq!(checked("completed", Some("stale")), "canceled");
+        assert_eq!(checked("in_progress", None), "pending");
+        assert_eq!(checked("queued", None), "pending");
         let status = |state: &str| status_check(Status { state: state.into(), context: "ci".into(), target_url: None }).state;
         assert_eq!(status("success"), "passed");
         assert_eq!(status("pending"), "pending");
@@ -942,13 +1092,63 @@ mod tests {
     }
 
     #[test]
-    fn checks_with_the_same_name_are_told_apart_by_their_workflow_and_what_started_it() {
-        let run = |name: &str| CheckRun { name: name.into(), status: "completed".into(), conclusion: None, html_url: None, check_suite: None };
-        assert!(!has_duplicate_names(&[run("build"), run("test")]));
-        assert!(has_duplicate_names(&[run("test"), run("build"), run("test")]));
+    fn a_commit_github_says_failed_is_running_or_canceled_where_none_of_its_checks_failed() {
+        let run = |status: &str, conclusion: Option<&str>| Context { status: Some(status.into()), conclusion: conclusion.map(str::to_string), state: None };
+        let done = |conclusion: &str| run("COMPLETED", Some(conclusion));
+        let status = |state: &str| Context { status: None, conclusion: None, state: Some(state.into()) };
+        let state = |nodes: Vec<Context>| failed_state(&Contexts { total_count: nodes.len(), nodes });
+        assert_eq!(state(vec![done("SUCCESS"), done("CANCELLED")]), "canceled");
+        assert_eq!(state(vec![done("CANCELLED"), done("STALE"), status("SUCCESS")]), "canceled");
+        assert_eq!(state(vec![done("CANCELLED"), done("FAILURE")]), "failed");
+        assert_eq!(state(vec![done("CANCELLED"), done("TIMED_OUT")]), "failed");
+        assert_eq!(state(vec![done("CANCELLED"), status("ERROR")]), "failed");
+        // One canceled by a newer push, another still running: it's running, to be asked about again.
+        assert_eq!(state(vec![done("CANCELLED"), run("IN_PROGRESS", None)]), "pending");
+        assert_eq!(state(vec![done("CANCELLED"), status("PENDING")]), "pending");
+        assert_eq!(state(vec![done("FAILURE"), run("QUEUED", None)]), "failed");
+        // Not told why, it's as GitHub says: of none, or more than were read.
+        assert_eq!(state(vec![]), "failed");
+        assert_eq!(failed_state(&Contexts { total_count: 101, nodes: vec![done("CANCELLED")] }), "failed");
+    }
+
+    #[test]
+    fn a_commit_s_checks_together_are_passed_failed_or_pending() {
+        assert_eq!(rollup_state("SUCCESS"), "passed");
+        assert_eq!(rollup_state("PENDING"), "pending");
+        assert_eq!(rollup_state("EXPECTED"), "pending");
+        assert_eq!(rollup_state("FAILURE"), "failed");
+        assert_eq!(rollup_state("ERROR"), "failed");
+    }
+
+    fn run(id: u64, status: &str) -> CheckRun {
+        CheckRun { id, name: format!("job {id}"), status: status.into(), conclusion: None, html_url: None, check_suite: None, app: None }
+    }
+
+    #[test]
+    fn jobs_are_listed_in_the_order_they_started_under_their_workflow_or_else_the_app_that_ran_them() {
+        let suite = |id| Some(CheckSuite { id });
+        let actions = Some(App { name: "GitHub Actions".into() });
+        let runs = vec![
+            CheckRun { check_suite: suite(7), ..run(30, "queued") },
+            CheckRun { check_suite: suite(7), ..run(10, "completed") },
+            CheckRun { check_suite: suite(8), app: actions, ..run(20, "completed") },
+            CheckRun { app: Some(App { name: "Netlify".into() }), ..run(40, "completed") },
+        ];
+        let workflows = HashMap::from([(7, "Release".to_string())]);
+        let listed: Vec<_> = listed_runs(runs, &workflows).into_iter().map(|c| (c.name, c.group)).collect();
+        let named = |name: &str, group: &str| (name.to_string(), Some(group.to_string()));
+        assert_eq!(
+            listed,
+            [named("job 10", "Release"), named("job 20", "GitHub Actions"), named("job 30", "Release"), named("job 40", "Netlify")]
+        );
+    }
+
+    #[test]
+    fn a_workflow_says_what_started_it_where_that_wasn_t_a_push() {
         let workflow = |name: Option<&str>, event: &str| WorkflowRun { name: name.map(str::to_string), event: event.into(), check_suite_id: 1 };
-        assert_eq!(workflow_detail(&workflow(Some("Check page"), "pull_request")), "Check page, on pull request");
-        assert_eq!(workflow_detail(&workflow(None, "push")), "on push");
+        assert_eq!(workflow_group(&workflow(Some("Release"), "push")), "Release");
+        assert_eq!(workflow_group(&workflow(Some("Check page"), "pull_request")), "Check page, on pull request");
+        assert_eq!(workflow_group(&workflow(None, "schedule")), "Workflow, on schedule");
     }
 
     #[test]

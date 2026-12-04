@@ -46,15 +46,29 @@ export const contextMenu = shallowRef(null);
 
 /**
  * Shows a menu at the pointer. items: [{ label, action, disabled, danger, detail,
- * checked, icon, filterable }] or { separator: true }. `detail` is a second, smaller
- * line; `checked` puts a tick beside the item, and `icon`, { component, color }, an
- * icon in its place, as a check's state is shown. A { filter: placeholder, empty } item is a
- * field, focused as the menu opens, that narrows the `filterable` items to those
- * matching what's typed; `empty` is shown when none do.
+ * checked, icon, filterable }], { separator: true }, { heading: text }, a label over
+ * the items after it, as their workflow is over a commit's checks, or { loading: what },
+ * a spinner where items will be, until updateMenu puts them there. `detail` is a
+ * second, smaller line; `checked` puts a tick beside the item, and `icon`, { component,
+ * color }, an icon in its place, as a check's state is shown. A { filter: placeholder,
+ * empty } item is a field, focused as the menu opens, that narrows the `filterable`
+ * items to those matching what's typed; `empty` is shown when none do.
  */
 export function openMenu(event, items) {
   event.preventDefault();
   contextMenu.value = { x: event.clientX, y: event.clientY, items: items.filter(Boolean) };
+  return contextMenu.value;
+}
+
+/**
+ * Shows `items` in place of those of `menu`, as openMenu returned it, as once what it
+ * lists has loaded: only while it's still open. Resolves to the menu as it is now, for
+ * changing it again, or null.
+ */
+export function updateMenu(menu, items) {
+  if (!menu || contextMenu.value !== menu) return null;
+  contextMenu.value = { ...menu, items: items.filter(Boolean) };
+  return contextMenu.value;
 }
 
 /** Where to open a menu so it drops down from the button clicked, as `event` says, rather than at the pointer: from the keyboard, there's none. */

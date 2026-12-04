@@ -253,6 +253,29 @@ pub(crate) enum Method {
     DeleteWith(serde_json::Value),
 }
 
+#[derive(Deserialize)]
+pub(crate) struct GraphQlReply<T> {
+    pub(crate) data: Option<T>,
+    #[serde(default)]
+    errors: Vec<GraphQlError>,
+}
+
+#[derive(Deserialize)]
+struct GraphQlError {
+    message: String,
+}
+
+/// Asks GitHub's GraphQL API `query`, with `variables`, for its data: an error where it
+/// can't be asked, as `api` says it, or what GitHub said was wrong, as "GitHub said: …".
+pub(crate) fn graphql<T: serde::de::DeserializeOwned>(token: &str, query: &str, variables: serde_json::Value) -> Result<T, String> {
+    let fields = serde_json::json!({ "query": query, "variables": variables });
+    let reply: GraphQlReply<T> = api(token, Method::Post(fields), "/graphql")?;
+    if let Some(error) = reply.errors.first() {
+        return Err(format!("GitHub said: {}", error.message));
+    }
+    reply.data.ok_or_else(|| "GitHub didn't answer.".to_string())
+}
+
 /// GETs `path` from the GitHub API with the token, explaining failures in words.
 pub(crate) fn api_get<T: serde::de::DeserializeOwned>(token: &str, path: &str) -> Result<T, String> {
     api(token, Method::Get, path)

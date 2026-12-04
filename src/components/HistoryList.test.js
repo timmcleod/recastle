@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 // settings.js sets the window's theme as it loads.
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 
 // Four commits, newest first, in one month, on one line: its heading 0–34 down the list,
 // then each commit's row 52 high, commit 0 at 34–86, 1 at 86–138, 2 at 138–190, 3 at
@@ -42,8 +43,9 @@ beforeEach(() => {
 });
 
 let app;
-afterEach(() => {
+afterEach(async () => {
   app?.unmount();
+  (await import("../lib/checks.js")).forgetChecksLists();
   draggedCommits.value = null;
   document.body.innerHTML = "";
 });
@@ -221,4 +223,65 @@ test("a commit dragged to cherry-pick is let go of to whatever takes it there", 
   stop();
   expect(take).toHaveBeenCalledWith([expect.objectContaining({ id: commits[1].id })]);
   expect(draggedCommits.value).toBeNull();
+});
+
+test("beside each commit with checks on GitHub, a mark says how they stand, and lists them, clicked, without selecting it", async () => {
+  const { contextMenu, closeMenu } = await import("../lib/overlays.js");
+  const base = vi.mocked(invoke).getMockImplementation();
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "github_commits_checks") return { [commits[0].id]: "failed", [commits[2].id]: "pending" };
+    if (command === "github_commit_checks") return [{ name: "test", state: "passed", url: "https://github.com/ada/engine/runs/1", group: "CI" }];
+    return base(command, args);
+  });
+  const onSelect = vi.fn();
+  await mount({ checksRepo: { owner: "ada", repo: "engine" }, onSelect });
+  await vi.waitFor(() => expect(document.querySelectorAll(".commit .checks")).toHaveLength(2));
+  expect(invoke).toHaveBeenCalledWith("github_commits_checks", { owner: "ada", repo: "engine", shas: commits.map((c) => c.id) });
+  // On the second row, after the hash.
+  const mark = rowOf(0).querySelector(".meta .checks");
+  expect(mark.title).toBe("Some checks failed");
+  expect(rowOf(2).querySelector(".meta .checks").title).toBe("Checks running");
+  expect(rowOf(1).querySelector(".checks")).toBeNull();
+
+  // Read as the pointer goes over it, so the list's there as it's clicked.
+  mark.dispatchEvent(new PointerEvent("pointerenter"));
+  expect(invoke).toHaveBeenCalledWith("github_commit_checks", { owner: "ada", repo: "engine", sha: commits[0].id });
+  await new Promise((resolve) => setTimeout(resolve));
+  mark.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  mark.click();
+  await Promise.resolve();
+  await Promise.resolve();
+  // Under its workflow.
+  expect(contextMenu.value.items.map((item) => item.heading ?? item.label)).toEqual(["CI", "test", undefined, "Open on GitHub"]);
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === "github_commit_checks")).toHaveLength(1);
+  expect(onSelect).not.toHaveBeenCalled();
+  // Listed, its mark follows: re-run since, it passed.
+  await nextTick();
+  expect(rowOf(0).querySelector(".checks").title).toBe("Checks passed");
+  closeMenu();
+});
+
+test("clicked before its checks are read, the list opens at once, with a spinner where they'll be, and fills in", async () => {
+  const { contextMenu, closeMenu } = await import("../lib/overlays.js");
+  const base = vi.mocked(invoke).getMockImplementation();
+  let answer;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "github_commits_checks") return { [commits[1].id]: "passed" };
+    if (command === "github_commit_checks") return new Promise((resolve) => (answer = resolve));
+    return base(command, args);
+  });
+  await mount({ checksRepo: { owner: "ada", repo: "engine" } });
+  await vi.waitFor(() => expect(rowOf(1).querySelector(".checks")).not.toBeNull());
+  rowOf(1).querySelector(".checks").click();
+  await nextTick();
+  expect(contextMenu.value.items.map((item) => item.loading ?? item.label)).toEqual(["Loading checks", undefined, "Open on GitHub"]);
+  answer([{ name: "build", state: "passed", url: null, group: null }]);
+  await vi.waitFor(() => expect(contextMenu.value.items[0].label).toBe("build"));
+  closeMenu();
+});
+
+test("without a GitHub repository, as signed out, no commit's asked about", async () => {
+  await mount({ checksRepo: null });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(vi.mocked(invoke).mock.calls.some(([command]) => command === "github_commits_checks")).toBe(false);
 });

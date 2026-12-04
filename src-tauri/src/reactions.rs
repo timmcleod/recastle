@@ -3,7 +3,7 @@
 //! whole conversation at once, and given or taken back one at a time, through GitHub's
 //! GraphQL API: its REST API counts them, but doesn't say which are yours.
 
-use crate::github::{api, blocking, token, Method};
+use crate::github::{blocking, graphql, token};
 use crate::issues::plain;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -30,18 +30,6 @@ fragment Comments on IssueCommentConnection {
   nodes { fullDatabaseId reactionGroups { ...Group } }
   pageInfo { hasNextPage endCursor }
 }";
-
-#[derive(Deserialize)]
-struct Reply<T> {
-    data: Option<T>,
-    #[serde(default)]
-    errors: Vec<ReplyError>,
-}
-
-#[derive(Deserialize)]
-struct ReplyError {
-    message: String,
-}
 
 #[derive(Deserialize)]
 struct ThreadData {
@@ -136,17 +124,6 @@ fn reactions(groups: Option<Vec<Group>>) -> Vec<Reaction> {
         .collect()
 }
 
-/// Asks GitHub's GraphQL API `query`, with `variables`, for its data, or what it said
-/// was wrong.
-fn graphql<T: serde::de::DeserializeOwned>(token: &str, query: String, variables: serde_json::Value) -> Result<T, String> {
-    let fields = serde_json::json!({ "query": query, "variables": variables });
-    let reply: Reply<T> = api(token, Method::Post(fields), "/graphql").map_err(plain)?;
-    if let Some(error) = reply.errors.first() {
-        return Err(plain(format!("GitHub said: {}", error.message)));
-    }
-    reply.data.ok_or_else(|| "GitHub didn't answer.".to_string())
-}
-
 // The most pages of comments read, as github_issue reads.
 const PAGES: usize = 30;
 
@@ -159,7 +136,7 @@ pub async fn github_reactions(owner: String, repo: String, number: u64) -> Resul
         let mut after: Option<String> = None;
         for page in 0..PAGES {
             let variables = serde_json::json!({ "owner": owner, "repo": repo, "number": number, "after": after });
-            let data: ThreadData = graphql(&token, format!("{THREAD}\n{GROUP}"), variables)?;
+            let data: ThreadData = graphql(&token, &format!("{THREAD}\n{GROUP}"), variables).map_err(plain)?;
             let post = data
                 .repository
                 .and_then(|r| r.issue_or_pull_request)
@@ -213,7 +190,7 @@ pub async fn github_react(subject: String, content: String, add: bool) -> Result
         {GROUP}"
     );
     blocking(move || {
-        let data: Changed = graphql(&token, query, serde_json::json!({ "id": subject, "content": content }))?;
+        let data: Changed = graphql(&token, &query, serde_json::json!({ "id": subject, "content": content })).map_err(plain)?;
         Ok(reactions(data.changed.subject.reaction_groups))
     })
     .await
@@ -222,6 +199,7 @@ pub async fn github_react(subject: String, content: String, add: bool) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::github::GraphQlReply;
 
     fn group(content: &str, count: u64, mine: bool, who: &[&str]) -> Group {
         let nodes = who.iter().map(|login| Reactor { login: Some(login.to_string()) }).collect();
@@ -246,7 +224,7 @@ mod tests {
                     {{ "content": "ROCKET", "viewerHasReacted": true, "reactors": {{ "totalCount": 1, "nodes": [{{ "login": "ada" }}] }} }}
                 ] }} }} }} }}"#
             );
-            let reply: Reply<Changed> = serde_json::from_str(&reply).unwrap();
+            let reply: GraphQlReply<Changed> = serde_json::from_str(&reply).unwrap();
             let kept = reactions(reply.data.unwrap().changed.subject.reaction_groups);
             assert_eq!(kept[0].content, "ROCKET");
             assert!(kept[0].mine);
@@ -264,7 +242,7 @@ mod tests {
                 "pageInfo": { "hasNextPage": true, "endCursor": "abc" }
             }
         } } } }"#;
-        let reply: Reply<ThreadData> = serde_json::from_str(reply).unwrap();
+        let reply: GraphQlReply<ThreadData> = serde_json::from_str(reply).unwrap();
         let post = reply.data.unwrap().repository.unwrap().issue_or_pull_request.unwrap();
         assert_eq!(post.comments.page_info.end_cursor.as_deref(), Some("abc"));
         let comment = post.comments.nodes.into_iter().next().unwrap();

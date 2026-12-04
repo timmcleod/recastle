@@ -77,7 +77,7 @@ import { provideActive } from "../lib/activeWorkspace.js";
 import { dragEdge } from "../lib/resize.js";
 import { inFileEditor, inTextField, useShortcuts } from "../lib/shortcuts.js";
 import { useTerminalPanel } from "../lib/terminalPanel.js";
-import { usePushChecks } from "../lib/pushChecks.js";
+import { checksRepo, usePushChecks } from "../lib/pushChecks.js";
 import { useRepository } from "../lib/repository.js";
 import { useAppMenu } from "../lib/appMenu.js";
 import { useGitRun } from "../lib/gitRun.js";
@@ -227,6 +227,8 @@ const isFiles = computed(() => selected.value === "workspace:files");
 const listsFiles = computed(() => isWorkingCopy.value || isFiles.value);
 const isIssues = computed(() => selected.value === "workspace:issues");
 const isPulls = computed(() => selected.value === "workspace:pulls");
+// Whether the history's pane shows, as for History and Compare: these views show in its place.
+const historyPane = computed(() => !isWorkingCopy.value && !isFiles.value && !isStashes.value && !isIssues.value && !isPulls.value);
 // Comparing two revisions: the history lists what `head` has that `base` doesn't,
 // and with no commit chosen, the detail pane shows all of `head`'s changes.
 const isCompare = computed(() => selected.value === "workspace:compare");
@@ -1700,7 +1702,7 @@ const breadcrumb = computed(() => {
         @menu="(index, event) => openMenu(event, actions.stashMenu(index))"
       />
       <!-- Hidden rather than removed, so the history keeps its scroll position. -->
-      <div v-show="!isWorkingCopy && !isFiles && !isStashes && !isIssues && !isPulls" class="pane-body">
+      <div v-show="historyPane" class="pane-body">
         <HistoryList
           :path="overview.path"
           :rev="isCompare ? comparison?.head : historyRev"
@@ -1712,6 +1714,9 @@ const breadcrumb = computed(() => {
           :selected-id="selectedCommit?.id"
           :editable="rewritable"
           :pickable="pickable"
+          :checks-repo="githubAccount ? checksRepo(overview) : null"
+          :pushed-checks="pushChecks"
+          :active="active() && historyPane && !isFullView"
           @select="selectedCommit = $event"
           @menu="(commit, event) => openMenu(event, actions.commitMenu(commit, rewritable))"
           @menu-many="(entries, event) => openMenu(event, actions.commitsMenu(entries, rewritable, pickable))"

@@ -15,6 +15,9 @@ import { itemAt } from "../lib/listOffsets.js";
 import { commandKey } from "../lib/platform.js";
 import { commitLanding, commitPointer, draggedCommits, dropCommits, gapBefore } from "../lib/commitDrag.js";
 import { newestInView, slideDistance } from "../lib/historySlide.js";
+import { commitChecksTitle } from "../lib/checks.js";
+import { useCommitChecks } from "../lib/commitChecks.js";
+import ChecksMark from "./ChecksMark.vue";
 
 const props = defineProps({
   path: { type: String, required: true },
@@ -35,6 +38,14 @@ const props = defineProps({
   // Whether commits can be dragged to the sidebar's current branch, to cherry-pick them
   // there: in another branch's history, a tag's or a remote branch's.
   pickable: { type: Boolean, default: false },
+  // The GitHub repository whose checks show beside commits, { owner, repo }, or null
+  // for none (see commitChecks.js).
+  checksRepo: { type: Object, default: null },
+  // The toolbar's checks on the commit last pushed, { target, checks }, or null, for
+  // its mark to say the same (see commitChecks.js).
+  pushedChecks: { type: Object, default: null },
+  // Its repository's tab is the one showing in the window.
+  active: { type: Boolean, default: true },
 });
 // "menu-many" is the context menu for several selected commits; "move" asks to move
 // dragged commits, one or several, above or below another (see moveCommits); "count"
@@ -244,6 +255,16 @@ const visible = computed(() => {
   }
   return result;
 });
+
+// How the checks on GitHub stand for each commit in view, for the mark beside it.
+const checks = useCommitChecks({
+  repo: () => props.checksRepo,
+  shown: () => visible.value.filter((item) => !item.header && item.commit).map((item) => item.commit.id),
+  active: () => props.active,
+  refreshKey: () => props.refreshKey,
+  pushed: () => props.pushedChecks,
+});
+const checksTarget = (commit) => ({ ...props.checksRepo, sha: commit.id });
 
 watch(visible, (items) => {
   const needed = new Set(items.map((item) => Math.floor((item.header ? item.next : item.index) / PAGE_SIZE)));
@@ -715,6 +736,16 @@ function showRefs(badges, event) {
                 <span class="date" :title="fullDateFormat.format(item.commit.time * 1000)">{{ when(item.commit.time) }}</span>
                 <span>·</span>
                 <span class="hash mono">{{ item.commit.short_id }}</span>
+                <ChecksMark
+                  v-if="checks.stateOf(item.commit.id)"
+                  class="checks"
+                  :state="checks.stateOf(item.commit.id)"
+                  :title="commitChecksTitle(checks.stateOf(item.commit.id))"
+                  :target="checksTarget(item.commit)"
+                  @pointerdown.stop
+                  @click.stop
+                  @listed="checks.settle"
+                />
               </div>
             </div>
           </template>

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { mountComposable } from "../test/mount.js";
-import { listed, pushTarget, summarize, usePushChecks } from "./pushChecks.js";
+import { summarize } from "./checks.js";
+import { checksRepo, pushTarget, usePushChecks } from "./pushChecks.js";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -35,16 +36,12 @@ describe("pushTarget", () => {
   });
 });
 
-test("together, checks failed if any did, else are running if any are, else passed", () => {
-  expect(summarize([check("a", "passed"), check("b", "failed"), check("c", "pending")])).toBe("failed");
-  expect(summarize([check("a", "passed"), check("c", "pending")])).toBe("pending");
-  expect(summarize([check("a", "passed")])).toBe("passed");
-  expect(summarize([])).toBeNull();
-});
-
-test("they're listed failed first, then running, then passed", () => {
-  const order = listed([check("lint", "passed"), check("test", "pending"), check("build", "failed"), check("docs", "passed")]);
-  expect(order.map((c) => c.name)).toEqual(["build", "test", "docs", "lint"]);
+test("the history's checks are the upstream's repository's, or else the first GitHub remote's, origin's", () => {
+  expect(checksRepo(repository())).toEqual({ owner: "ada", repo: "engine" });
+  const notPushed = repository(null, { upstream: null });
+  notPushed.remotes = [{ name: "fork", url: "https://github.com/grace/engine" }, ORIGIN];
+  expect(checksRepo(notPushed)).toEqual({ owner: "ada", repo: "engine" });
+  expect(checksRepo({ ...notPushed, remotes: [{ name: "origin", url: "https://gitlab.com/ada/engine" }] })).toBeNull();
 });
 
 describe("usePushChecks", () => {

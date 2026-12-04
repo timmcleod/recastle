@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Check } from "lucide-vue-next";
 import { closeMenu } from "../lib/overlays.js";
+import Spinner from "./Spinner.vue";
 
 const props = defineProps({
   menu: { type: Object, required: true },
@@ -38,7 +39,7 @@ const listHeight = ref("none");
 
 // The item the arrow keys and Enter act on: the first match while filtering.
 const active = ref(-1);
-const choosable = (item) => item && !item.separator && !item.filter && !item.disabled;
+const choosable = (item) => item && !item.separator && !item.heading && !item.loading && !item.filter && !item.disabled;
 watch(words, () => {
   active.value = words.value.length ? shown.value.findIndex((item) => item.filterable) : -1;
 });
@@ -70,15 +71,29 @@ function onKey(e) {
   }
 }
 
-onMounted(() => {
-  const row = el.value.querySelector(".list .item");
-  if (rows && row) listHeight.value = `${rows * row.offsetHeight}px`;
-  // Keep the menu inside the window. One taller than the window scrolls.
+// Keep the menu inside the window. One taller than the window scrolls.
+function fit() {
   const rect = el.value.getBoundingClientRect();
   position.value = {
     left: `${Math.min(props.menu.x, window.innerWidth - rect.width - 8)}px`,
     top: `${Math.max(8, Math.min(props.menu.y, window.innerHeight - rect.height - 8))}px`,
   };
+}
+// Its items changed as it's open, as once they've loaded (see updateMenu), it may be
+// bigger, and the item the keys were on may be another now, or gone.
+watch(
+  () => props.menu.items,
+  async () => {
+    active.value = -1;
+    await nextTick();
+    if (el.value) fit();
+  },
+);
+
+onMounted(() => {
+  const row = el.value.querySelector(".list .item");
+  if (rows && row) listHeight.value = `${rows * row.offsetHeight}px`;
+  fit();
   window.addEventListener("keydown", onKey);
   field.value?.[0]?.focus();
 });
@@ -96,6 +111,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     >
       <template v-for="item in group.items" :key="menu.items.indexOf(item)">
         <div v-if="item.separator" class="separator" />
+        <div v-else-if="item.heading" class="heading" role="presentation">{{ item.heading }}</div>
+        <div v-else-if="item.loading" class="loading" role="status" :aria-label="item.loading"><Spinner /></div>
         <template v-else-if="item.filter">
           <input
             ref="field"
@@ -231,6 +248,30 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 
 .item:disabled {
+  color: var(--text-tertiary);
+}
+
+.heading {
+  flex-shrink: 0;
+  padding: 6px 10px 2px;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Below another's items, a heading's set apart from them. */
+.heading:not(:first-child) {
+  margin-top: 4px;
+}
+
+.loading {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 8px;
   color: var(--text-tertiary);
 }
 

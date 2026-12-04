@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { askConfirm, closeConfirm, closeForm, confirmDialog, formDialog, openForm, overlayOpen } from "./overlays.js";
+import { askConfirm, closeConfirm, closeForm, closeMenu, confirmDialog, contextMenu, formDialog, openForm, openMenu, overlayOpen, updateMenu } from "./overlays.js";
 
 afterEach(() => {
   while (confirmDialog.value) closeConfirm(false);
@@ -47,4 +47,19 @@ test("each dialog is numbered afresh, and one opened over another of its kind se
   expect(formDialog.value.id).not.toBe(id);
   closeForm({ name: "next" });
   expect(await second).toEqual({ name: "next" });
+});
+
+test("a menu's items are changed only while it's still the one open", () => {
+  const at = { clientX: 10, clientY: 20, preventDefault() {} };
+  const menu = openMenu(at, [{ label: "Loading…" }]);
+  const now = updateMenu(menu, [{ label: "build" }, null]);
+  expect(contextMenu.value).toBe(now);
+  expect(contextMenu.value).toMatchObject({ x: 10, y: 20, items: [{ label: "build" }] });
+  // Closed, or another opened since, it's left as it is.
+  closeMenu();
+  expect(updateMenu(now, [{ label: "test" }])).toBeNull();
+  const other = openMenu(at, [{ label: "Other" }]);
+  expect(updateMenu(now, [{ label: "test" }])).toBeNull();
+  expect(contextMenu.value).toBe(other);
+  closeMenu();
 });

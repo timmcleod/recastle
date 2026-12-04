@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleX, GitMerge, GitPullRequestDraft } from "lucide-vue-next";
+import { ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, GitMerge, GitPullRequestDraft } from "lucide-vue-next";
 import { below, openMenu } from "../lib/overlays.js";
 import { readJson, writeJson } from "../lib/storage.js";
 import IssueError from "./IssueError.vue";
@@ -84,10 +84,12 @@ watch(
 const checks = computed(() => {
   const c = state.value?.checks;
   if (!c) return null;
-  const total = c.passed + c.failed + c.pending;
+  const total = c.passed + c.failed + c.pending + c.canceled;
   if (!total) return null;
   if (c.failed) return { icon: CircleX, class: "bad", text: `${c.failed} of ${total} ${total === 1 ? "check" : "checks"} failed` };
   if (c.pending) return { icon: CircleDashed, class: "waiting", text: `${c.pending} of ${total} ${total === 1 ? "check" : "checks"} still running` };
+  // Canceled, as by a newer push: neither passed nor failed.
+  if (c.canceled) return { icon: CircleSlash, class: "stopped", text: `${c.canceled} of ${total} ${total === 1 ? "check was" : "checks were"} canceled` };
   return { icon: CircleCheck, class: "good", text: total === 1 ? "The check passed" : `All ${total} checks passed` };
 });
 
@@ -298,6 +300,10 @@ async function markReady() {
 
 .waiting {
   color: var(--running);
+}
+
+.stopped {
+  color: var(--text-tertiary);
 }
 
 .link-button {

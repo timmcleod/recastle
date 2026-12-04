@@ -182,6 +182,7 @@ pub fn run() {
             pulls::pull_request_template,
             pulls::github_merge_state,
             pulls::github_commit_checks,
+            pulls::github_commits_checks,
             reactions::github_reactions,
             reactions::github_react,
             pulls::pull_changes,
