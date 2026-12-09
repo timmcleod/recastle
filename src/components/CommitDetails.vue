@@ -503,7 +503,8 @@ watch(details, () => (pinned.value = 0));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.6;
-  color: var(--text-secondary);
+  /* Quieter than the subject above it, but read in full, so between the two grays. */
+  color: color-mix(in srgb, var(--text-secondary) 50%, var(--text-primary));
 }
 
 /* The hashes, short, each copied in full with a click. */

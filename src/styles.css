@@ -53,6 +53,10 @@
   --icon: #6e6e6e;
 
   --sidebar-bg: #f4f4f4;
+  /* The sidebar's names, black, and their icons near it, for the small text there to
+     read as clearly on its gray as the page's does on white. */
+  --sidebar-text: #000;
+  --sidebar-icon: #2e2e2e;
   /* The tab showing, apart from the row of them (--sunken-bg) and those behind it. */
   --tab-active-bg: var(--content-bg);
   --content-bg: #ffffff;
@@ -60,7 +64,10 @@
   --popover-bg: #ffffff;
   /* A shade below the page: a band set into it, as the terminal or the bar pinned over
      a commit's files, or a card over it that stands apart. */
-  --sunken-bg: #f4f6f9;
+  --sunken-bg: #f5f5f5;
+  /* The terminal's page: white, as a terminal's is in the light theme, for its text to
+     read clearly; a shade below the page in the dark one, as the panel around it is. */
+  --terminal-bg: var(--content-bg);
   /* Menus: halfway between the page and --sunken-bg, a little below the page, in either
      theme. */
   --menu-bg: color-mix(in srgb, var(--content-bg), var(--sunken-bg));
@@ -86,7 +93,7 @@
      they stay distinct with red-green color blindness (deuteranopia); every line
      also carries a +/− marker. */
   --diff-gutter-bg: #f7f7f7;
-  --diff-hunk-bg: #f1f5fb;
+  --diff-hunk-bg: #f2f2f2;
   --diff-added-bg: #ddeeff;
   --diff-added-gutter: #c2dcff;
   --diff-added-word: #a8cfff;
@@ -105,7 +112,7 @@
   /* Syntax highlighting, in GitHub's colors, readable over the diff backgrounds. */
   --syntax-keyword: #cf222e;
   --syntax-string: #0a3069;
-  --syntax-comment: #5f6872;
+  --syntax-comment: #666666;
   --syntax-number: #0550ae;
   --syntax-title: #8250df;
   --syntax-type: #953800;
@@ -115,12 +122,15 @@
   font-size: var(--font-lg);
   line-height: 1.4;
   color: var(--text-primary);
-  -webkit-font-smoothing: antialiased;
 }
 
 /* The theme is resolved in settings.js, which follows the system unless Settings
    chooses light or dark. Dark is a blue-tinted slate gray. */
 :root[data-theme="dark"] {
+  /* Light text on the dark page, drawn thinner, as it otherwise looks bolder than it is.
+     Not in the light theme: there it made dark text thinner and fainter than macOS
+     draws it in its own apps. */
+  -webkit-font-smoothing: antialiased;
   color-scheme: dark;
   --accent-steady: #4f9bf8;
   --accent-fill: #2672d6;
@@ -134,10 +144,13 @@
   --icon: #b3bdcc;
 
   --sidebar-bg: #212a3a;
+  --sidebar-text: var(--text-primary);
+  --sidebar-icon: var(--icon);
   --tab-active-bg: var(--sidebar-bg);
   --content-bg: #131a26;
   --popover-bg: #1f2838;
   --sunken-bg: #0d121b;
+  --terminal-bg: var(--sunken-bg);
   --input-bg: #313c50;
   --border: #364257;
   --row-hover: rgba(255, 255, 255, 0.06);

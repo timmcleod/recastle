@@ -542,7 +542,7 @@ function onRowClick(row, event) {
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-primary);
+  color: var(--sidebar-text);
 }
 
 .repo-name:hover {
@@ -639,7 +639,7 @@ function onRowClick(row, event) {
   height: 28px;
   padding-right: 8px;
   border-radius: var(--radius-md);
-  color: var(--text-primary);
+  color: var(--sidebar-text);
   white-space: nowrap;
   cursor: default;
 }
@@ -828,7 +828,7 @@ function onRowClick(row, event) {
 
 .row-icon {
   flex-shrink: 0;
-  color: var(--icon);
+  color: var(--sidebar-icon);
 }
 
 /* "Older", the folder of all but the newest tags: quieter than the tags above it. */

@@ -59,5 +59,5 @@ export const formatBeside = (time, other) => (sameDay(time, other) ? `at ${timeO
 /** The text color, dark or light, that reads well on a background color ("d73a4a"). */
 export function textColorOn(hex) {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1f2328" : "#ffffff";
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#1f1f1f" : "#ffffff";
 }

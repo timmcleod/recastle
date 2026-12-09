@@ -108,22 +108,22 @@ export async function offerInstall(path, agent, { then, repositoryCommand = true
 // The 16 colors programs choose from, readable on Recastle's light and dark backgrounds.
 const ANSI = {
   light: {
-    black: "#24292f",
+    black: "#262626",
     red: "#cf222e",
     green: "#116329",
     yellow: "#7d4e00",
     blue: "#0969da",
     magenta: "#8250df",
     cyan: "#1b7c83",
-    white: "#6e7781",
-    brightBlack: "#57606a",
+    white: "#737373",
+    brightBlack: "#5c5c5c",
     brightRed: "#a40e26",
     brightGreen: "#1a7f37",
     brightYellow: "#633c01",
     brightBlue: "#218bff",
     brightMagenta: "#a475f9",
     brightCyan: "#3192aa",
-    brightWhite: "#8c959f",
+    brightWhite: "#919191",
     selectionBackground: "rgba(31, 124, 242, 0.25)",
   },
   dark: {
@@ -153,11 +153,11 @@ function theme() {
   const color = (name) => style.getPropertyValue(name).trim();
   return {
     ...ANSI[root.dataset.theme === "dark" ? "dark" : "light"],
-    // A shade below the page, as the panel around it is (see TerminalPanel.vue).
-    background: color("--sunken-bg"),
+    // As the room around it in its panel is (see TerminalPanel.vue).
+    background: color("--terminal-bg"),
     foreground: color("--text-primary"),
     cursor: color("--accent"),
-    cursorAccent: color("--sunken-bg"),
+    cursorAccent: color("--terminal-bg"),
   };
 }
 
@@ -181,7 +181,9 @@ export function openTerminal(path, { command = null, input = null, kind = "shell
   const group = tabsFor(path);
   const term = new Terminal({
     fontFamily: 'ui-monospace, "Ubuntu Mono", "DejaVu Sans Mono", Menlo, monospace',
-    fontSize: isMac ? 12 : 14,
+    // Larger than the page's code (12px), as a terminal's read for long stretches. A
+    // size more on Linux, whose Ubuntu Mono is smaller than macOS's SF Mono at the same.
+    fontSize: isMac ? 13 : 14,
     cursorBlink: true,
     scrollback: 10000,
     // Trackpads on a Mac scroll the terminal slowly at xterm's usual speed, next to the

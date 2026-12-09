@@ -548,6 +548,7 @@ function startResize(event) {
   min-height: 0;
   padding: 6px 0 4px 10px;
   overflow: hidden;
+  background: var(--terminal-bg);
 }
 
 /* A file held over it: outlined and tinted, saying what dropping it does, over the

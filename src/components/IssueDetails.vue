@@ -592,7 +592,7 @@ h2 {
 }
 
 .state.not-planned {
-  background: #6e7781;
+  background: #737373;
 }
 
 .tags {
