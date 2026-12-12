@@ -169,6 +169,20 @@ new MutationObserver(() => {
   }
 }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-diff-colors"] });
 
+// The terminals take a new font size as it's chosen in Settings, each sized again to
+// fit its part of the panel in rows and columns of the new size.
+watch(
+  () => settings.terminalFontSize,
+  (size) => {
+    for (const group of Object.values(terminals)) {
+      for (const tab of group.tabs) {
+        tab.session.term.options.fontSize = size;
+        fitTab(tab);
+      }
+    }
+  },
+);
+
 // --- Tabs -------------------------------------------------------------------------
 
 /**
@@ -181,9 +195,7 @@ export function openTerminal(path, { command = null, input = null, kind = "shell
   const group = tabsFor(path);
   const term = new Terminal({
     fontFamily: 'ui-monospace, "Ubuntu Mono", "DejaVu Sans Mono", Menlo, monospace',
-    // Larger than the page's code (12px), as a terminal's read for long stretches. A
-    // size more on Linux, whose Ubuntu Mono is smaller than macOS's SF Mono at the same.
-    fontSize: isMac ? 13 : 14,
+    fontSize: settings.terminalFontSize,
     cursorBlink: true,
     scrollback: 10000,
     // Trackpads on a Mac scroll the terminal slowly at xterm's usual speed, next to the

@@ -1,6 +1,7 @@
 import { reactive, watch } from "vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onSavedElsewhere, readJson, writeJson } from "./storage.js";
+import { isMac } from "./platform.js";
 
 // App-wide preferences, kept in local storage and applied to the page as they change.
 const KEY = "recastle.settings";
@@ -41,6 +42,10 @@ const DEFAULTS = {
   // Opening the terminal panel with no tabs starts the agent (see agents.js) rather
   // than a shell.
   terminalStartsAgent: true,
+  // The terminal's text, in pixels: larger than the page's code (12px), as a terminal's
+  // read for long stretches, and a size more on Linux, whose Ubuntu Mono is smaller than
+  // macOS's SF Mono at the same.
+  terminalFontSize: isMac ? 13 : 14,
   // The agent a repository runs where it has no agent command of its own, by its
   // program: "claude", "codex" or "gemini" (see AGENTS). Null until Recastle first finds
   // one installed, and chooses it (see checkAgents).
@@ -51,6 +56,9 @@ const DEFAULTS = {
   // Look for new versions of Recastle on GitHub at startup and daily.
   checkForUpdates: true,
 };
+
+// The sizes Settings' slider offers for the terminal's text.
+export const TERMINAL_FONT_SIZES = { min: 10, max: 20 };
 
 export const settings = reactive({ ...DEFAULTS, ...readJson(KEY, {}) });
 

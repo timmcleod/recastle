@@ -20,7 +20,7 @@ import Acknowledgments from "./Acknowledgments.vue";
 import GateLogo from "./GateLogo.vue";
 import { loadAvatars } from "../lib/avatars.js";
 import { githubAccount as account, NEW_TOKEN_URL, signInWithToken, signOut as githubSignOut } from "../lib/github.js";
-import { settings } from "../lib/settings.js";
+import { settings, TERMINAL_FONT_SIZES } from "../lib/settings.js";
 import { AGENTS } from "../lib/agents.js";
 import { agentCommandOverrides, setAgentCommand } from "../lib/repositoryAgent.js";
 import { folderName } from "../lib/format.js";
@@ -628,6 +628,23 @@ const SAMPLE = {
               </div>
               <label class="switch"><input v-model="settings.terminalStartsAgent" type="checkbox" /><span /></label>
             </div>
+            <div class="item">
+              <div class="text">
+                <div class="title">Font size</div>
+                <div class="desc">Of the text in every terminal, which changes as you drag.</div>
+              </div>
+              <div class="slider">
+                <input
+                  v-model.number="settings.terminalFontSize"
+                  type="range"
+                  :min="TERMINAL_FONT_SIZES.min"
+                  :max="TERMINAL_FONT_SIZES.max"
+                  step="1"
+                  aria-label="Terminal font size"
+                />
+                <span class="slider-value">{{ settings.terminalFontSize }} px</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1118,6 +1135,28 @@ h2 {
 
 .switch input:focus-visible + span {
   box-shadow: var(--shadow-focus);
+}
+
+/* A slider with its value beside it, the value's width fixed so the slider doesn't move
+   as it changes. */
+.slider {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.slider input {
+  width: 160px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+
+.slider-value {
+  min-width: 3.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
 /* Settings' own look for the shared segmented control (styles.css): the choice raised

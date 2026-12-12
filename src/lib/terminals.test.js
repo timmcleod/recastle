@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 // terminals.js reaches for the window, the clipboard and notifications as it loads, so
 // they're all stood in for, though only invoke is used here. Its tabs' terminals have
-// options, as a theme's colors are set in them when the page's theme is applied again.
+// options, and elements off the page, as every tab's colors and font size are set again
+// when the page's theme or the chosen size changes.
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
   Channel: class {
@@ -29,7 +30,7 @@ describe("sendToAgent", () => {
 
   // An agent tab already running in the repository, its terminal stood in for.
   function agentTab(path) {
-    const tab = { key: 1, id: 7, kind: "agent", session: { term: { paste: vi.fn(), modes: { bracketedPasteMode: true }, options: {} }, typed: [], reply: null } };
+    const tab = { key: 1, id: 7, kind: "agent", session: { term: { paste: vi.fn(), modes: { bracketedPasteMode: true }, options: {} }, el: { isConnected: false }, typed: [], reply: null } };
     tabsFor(path).tabs.push(tab);
     return tab;
   }
@@ -100,7 +101,7 @@ describe("each repository's agents", () => {
   beforeEach(() => vi.mocked(invoke).mockResolvedValue(null));
 
   // A tab whose program last said `state`, and has or hasn't been looked at since.
-  const tab = (state, unseen = false) => ({ key: Math.random(), kind: "agent", status: state && { state }, unseen, session: { term: { options: {} } } });
+  const tab = (state, unseen = false) => ({ key: Math.random(), kind: "agent", status: state && { state }, unseen, session: { term: { options: {} }, el: { isConnected: false } } });
 
   test("say the most pressing of their tabs' states", () => {
     tabsFor("/busy").tabs.push(tab("working"), tab(null));
@@ -150,6 +151,19 @@ test("an agent tab opening puts away the notice that the agent isn't installed, 
   openTerminal("/noted", { command: "claude", kind: "agent" });
   closeTerminalsOf("/noted");
   expect(notice()).toBeNull();
+});
+
+test("terminals open in the font size chosen in Settings, and open ones change as it does", async () => {
+  const { settings } = await import("./settings.js");
+  vi.mocked(invoke).mockResolvedValue(null);
+  const chosen = settings.terminalFontSize;
+  const tab = openTerminal("/sized");
+  expect(tab.session.term.options.fontSize).toBe(chosen);
+  settings.terminalFontSize = chosen + 3;
+  await nextTick();
+  expect(tab.session.term.options.fontSize).toBe(chosen + 3);
+  closeTerminalsOf("/sized");
+  settings.terminalFontSize = chosen;
 });
 
 test("types dropped files' paths in the tab, quoted for its shell, then a space", () => {
