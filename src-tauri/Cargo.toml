@@ -39,6 +39,10 @@ ammonia = "4"
 portable-pty = "0.9.0"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-notification = "2"
+# The installed monospaced fonts, offered as the terminal's font: found by fontdb, and
+# measured with ttf-parser, as some (Monaco, Courier) don't say they're monospaced.
+fontdb = "0.24"
+ttf-parser = "0.25.1"
 
 # Signed-in GitHub tokens are kept in the desktop's keyring: the Secret Service on
 # Linux, the Keychain on macOS.

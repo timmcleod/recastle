@@ -7,7 +7,11 @@ import { agentCommand, setAgentCommand } from "../lib/repositoryAgent.js";
 import { settings } from "../lib/settings.js";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (command) => (command === "about_recastle" ? { copyright: "Copyright © 2026 Tim McLeod", license: "MIT" } : null)),
+  invoke: vi.fn(async (command) => {
+    if (command === "about_recastle") return { copyright: "Copyright © 2026 Tim McLeod", license: "MIT" };
+    if (command === "monospace_fonts") return ["Menlo", "Monaco"];
+    return null;
+  }),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
@@ -88,4 +92,21 @@ test("the default agent is chosen there, and the repositories overriding it are 
   expect(agentCommand("/code/api")).toBe("gemini");
   expect(document.querySelector(".overrides")).toBeNull();
   settings.defaultAgent = null;
+});
+
+test("the terminal's font is chosen from the monospaced fonts installed, or the default", async () => {
+  settings.terminalFont = "Fira Code";
+  mount({ path: "/code/recastle", name: "recastle" });
+  await vi.waitFor(() => expect(document.querySelectorAll("[aria-label='Terminal font'] option")).toHaveLength(4));
+  const select = document.querySelector("[aria-label='Terminal font']");
+  // Fira Code, chosen before it was uninstalled, still shows as the choice.
+  expect([...select.options].map((option) => option.textContent)).toEqual(["Default", "Fira Code", "Menlo", "Monaco"]);
+  expect(select.value).toBe("Fira Code");
+  select.selectedIndex = 0;
+  select.dispatchEvent(new Event("change"));
+  expect(settings.terminalFont).toBeNull();
+  select.selectedIndex = 3;
+  select.dispatchEvent(new Event("change"));
+  expect(settings.terminalFont).toBe("Monaco");
+  settings.terminalFont = null;
 });

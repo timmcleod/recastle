@@ -9,6 +9,7 @@ mod conflict;
 mod definitions;
 mod errors;
 mod files;
+mod fonts;
 mod git;
 mod github;
 mod history;
@@ -87,6 +88,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             about::about_recastle,
+
+            fonts::monospace_fonts,
 
             avatars::github_avatars,
 

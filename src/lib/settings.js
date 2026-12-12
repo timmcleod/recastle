@@ -46,6 +46,9 @@ const DEFAULTS = {
   // read for long stretches, and a size more on Linux, whose Ubuntu Mono is smaller than
   // macOS's SF Mono at the same.
   terminalFontSize: isMac ? 13 : 14,
+  // The terminal's font, by name, or null for the system's monospaced font (see
+  // terminalFont.js).
+  terminalFont: null,
   // The agent a repository runs where it has no agent command of its own, by its
   // program: "claude", "codex" or "gemini" (see AGENTS). Null until Recastle first finds
   // one installed, and chooses it (see checkAgents).

@@ -13,6 +13,7 @@ import { onAction, sendNotification } from "@tauri-apps/plugin-notification";
 import { isMac } from "./platform.js";
 import { askConfirm } from "./overlays.js";
 import { settings } from "./settings.js";
+import { terminalFontFamily } from "./terminalFont.js";
 import { OSC, SUPPORTED_REPLY, applyReport, describe, dropRunning, parseReport, summarize } from "./programStatus.js";
 import { notificationPermission } from "./notificationPermission.js";
 import { noteReports, stopWaiting } from "./unreported.js";
@@ -169,14 +170,14 @@ new MutationObserver(() => {
   }
 }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-diff-colors"] });
 
-// The terminals take a new font size as it's chosen in Settings, each sized again to
+// The terminals take a new font or size as it's chosen in Settings, each sized again to
 // fit its part of the panel in rows and columns of the new size.
 watch(
-  () => settings.terminalFontSize,
-  (size) => {
+  [() => settings.terminalFont, () => settings.terminalFontSize],
+  ([font, size]) => {
     for (const group of Object.values(terminals)) {
       for (const tab of group.tabs) {
-        tab.session.term.options.fontSize = size;
+        Object.assign(tab.session.term.options, { fontFamily: terminalFontFamily(font), fontSize: size });
         fitTab(tab);
       }
     }
@@ -194,7 +195,7 @@ watch(
 export function openTerminal(path, { command = null, input = null, kind = "shell", folder = "", task = null } = {}) {
   const group = tabsFor(path);
   const term = new Terminal({
-    fontFamily: 'ui-monospace, "Ubuntu Mono", "DejaVu Sans Mono", Menlo, monospace',
+    fontFamily: terminalFontFamily(settings.terminalFont),
     fontSize: settings.terminalFontSize,
     cursorBlink: true,
     scrollback: 10000,

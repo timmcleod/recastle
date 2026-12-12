@@ -153,17 +153,21 @@ test("an agent tab opening puts away the notice that the agent isn't installed, 
   expect(notice()).toBeNull();
 });
 
-test("terminals open in the font size chosen in Settings, and open ones change as it does", async () => {
+test("terminals open in the font and size chosen in Settings, and open ones change as they do", async () => {
   const { settings } = await import("./settings.js");
   vi.mocked(invoke).mockResolvedValue(null);
   const chosen = settings.terminalFontSize;
   const tab = openTerminal("/sized");
-  expect(tab.session.term.options.fontSize).toBe(chosen);
+  const { options } = tab.session.term;
+  expect(options.fontSize).toBe(chosen);
+  expect(options.fontFamily).toMatch(/^ui-monospace, /);
   settings.terminalFontSize = chosen + 3;
+  settings.terminalFont = "Monaco";
   await nextTick();
-  expect(tab.session.term.options.fontSize).toBe(chosen + 3);
+  expect(options.fontSize).toBe(chosen + 3);
+  expect(options.fontFamily).toMatch(/^"Monaco", ui-monospace, /);
   closeTerminalsOf("/sized");
-  settings.terminalFontSize = chosen;
+  Object.assign(settings, { terminalFontSize: chosen, terminalFont: null });
 });
 
 test("types dropped files' paths in the tab, quoted for its shell, then a space", () => {

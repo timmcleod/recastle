@@ -21,6 +21,7 @@ import GateLogo from "./GateLogo.vue";
 import { loadAvatars } from "../lib/avatars.js";
 import { githubAccount as account, NEW_TOKEN_URL, signInWithToken, signOut as githubSignOut } from "../lib/github.js";
 import { settings, TERMINAL_FONT_SIZES } from "../lib/settings.js";
+import { fontChoices, monospaceFonts } from "../lib/terminalFont.js";
 import { AGENTS } from "../lib/agents.js";
 import { agentCommandOverrides, setAgentCommand } from "../lib/repositoryAgent.js";
 import { folderName } from "../lib/format.js";
@@ -222,6 +223,11 @@ const LAYOUTS = [
   ["split", "Side by Side"],
 ];
 const FETCH_MINUTES = [5, 15, 30];
+
+// The installed monospaced fonts, for the terminal's, read as Settings opens.
+const installedFonts = ref([]);
+monospaceFonts().then((fonts) => (installedFonts.value = fonts));
+const terminalFonts = computed(() => fontChoices(installedFonts.value, settings.terminalFont));
 
 // The sample diff, shown with the diff settings as they are. A tab starts each
 // indented line, so the tab width shows too.
@@ -627,6 +633,16 @@ const SAMPLE = {
                 </div>
               </div>
               <label class="switch"><input v-model="settings.terminalStartsAgent" type="checkbox" /><span /></label>
+            </div>
+            <div class="item">
+              <div class="text">
+                <div class="title">Font</div>
+                <div class="desc">The monospaced fonts installed. The default is the system's own.</div>
+              </div>
+              <select v-model="settings.terminalFont" class="choice" aria-label="Terminal font">
+                <option :value="null">Default</option>
+                <option v-for="font in terminalFonts" :key="font" :value="font">{{ font }}</option>
+              </select>
             </div>
             <div class="item">
               <div class="text">
@@ -1135,6 +1151,22 @@ h2 {
 
 .switch input:focus-visible + span {
   box-shadow: var(--shadow-focus);
+}
+
+.choice {
+  flex-shrink: 0;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  outline: none;
+  background: var(--input-bg);
+  font: inherit;
+  color: var(--text-primary);
+}
+
+.choice:focus-visible {
+  border-color: var(--accent);
 }
 
 /* A slider with its value beside it, the value's width fixed so the slider doesn't move
