@@ -815,6 +815,7 @@ export function useGitActions({
       { label: `New Tag at “${name}”…`, action: () => createTag(name) },
       { label: "Rename…", action: () => renameBranch(name) },
       upstream && { label: `Rename “${upstream}”…`, action: () => renameRemoteBranch(upstream) },
+      { label: "Copy Branch Name to Clipboard", action: () => navigator.clipboard.writeText(name) },
       // Dividers only go between top-level rows.
       !name.includes("/") && { separator: true },
       !name.includes("/") && { label: "Add Divider Below…", action: () => newDivider(`branch:${name}`) },
@@ -841,6 +842,8 @@ export function useGitActions({
       { label: `New Branch from “${name}”…`, action: () => newBranch(name, name) },
       { separator: true },
       { label: "Rename…", action: () => renameRemoteBranch(name) },
+      { label: "Copy Branch Name to Clipboard", action: () => navigator.clipboard.writeText(name) },
+      { separator: true },
       { label: "Delete from Remote…", action: () => deleteRemoteBranch(name), danger: true },
     ];
   }

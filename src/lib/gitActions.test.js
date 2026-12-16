@@ -115,6 +115,17 @@ describe("a branch's menu", () => {
   });
 });
 
+describe("copying a branch's name", () => {
+  test("copies a local branch's name, or a remote one's with its remote", () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const { actions } = actionsOn({ branches: [branch("main", { is_head: true }), branch("feature/a")] });
+    item(actions.branchMenu("feature/a"), "Copy Branch Name to Clipboard").action();
+    item(actions.remoteBranchMenu("origin/main"), "Copy Branch Name to Clipboard").action();
+    expect(writeText.mock.calls).toEqual([["feature/a"], ["origin/main"]]);
+  });
+});
+
 describe("deleting a branch", () => {
   const parts = { branches: [branch("main", { is_head: true }), branch("feature")] };
 
